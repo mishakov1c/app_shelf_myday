@@ -54,7 +54,7 @@ $scenario=@'
                 sync();sync();
                 Assert(!ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI restore did not persist");
                 Click(form,"Add");
-                System.Windows.Automation.AutomationElement editor=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"New task",System.Windows.Automation.TreeScope.Children);
+                System.Windows.Automation.AutomationElement editor=FindEditor(desktop,form,"New task");
                 Assert(editor!=null,"New task editor missing");
                 System.Windows.Automation.AutomationElement box=Find(editor,System.Windows.Automation.AutomationElement.ControlTypeProperty,System.Windows.Automation.ControlType.Edit,System.Windows.Automation.TreeScope.Descendants);
                 Assert(box!=null,"Title input missing");
@@ -90,6 +90,31 @@ $scenario=@'
             if(item!=null)return item;
             System.Threading.Thread.Sleep(50);
         }while(DateTime.UtcNow<deadline);
+        return null;
+    }
+    private static System.Windows.Automation.AutomationElement FindEditor(System.Windows.Automation.AutomationElement desktop,System.Windows.Automation.AutomationElement owner,string title)
+    {
+        // Owned WPF windows may be exposed under their owner rather than desktop.
+        DateTime deadline=DateTime.UtcNow.AddSeconds(8);
+        int pid=owner.Current.ProcessId;
+        var condition=new System.Windows.Automation.AndCondition(
+            new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.NameProperty,title),
+            new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ProcessIdProperty,pid),
+            new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty,System.Windows.Automation.ControlType.Window));
+        do {
+            var item=owner.FindFirst(System.Windows.Automation.TreeScope.Descendants,condition);
+            if(item!=null)return item;
+            item=desktop.FindFirst(System.Windows.Automation.TreeScope.Children,condition);
+            if(item!=null)return item;
+            System.Threading.Thread.Sleep(100);
+        }while(DateTime.UtcNow<deadline);
+        foreach(var parent in new[]{desktop,owner})
+        {
+            foreach(System.Windows.Automation.AutomationElement item in parent.FindAll(
+                parent==desktop?System.Windows.Automation.TreeScope.Children:System.Windows.Automation.TreeScope.Descendants,
+                new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ProcessIdProperty,pid)))
+                Console.WriteLine("MyDay UIA: "+item.Current.ControlType.ProgrammaticName+" "+item.Current.Name);
+        }
         return null;
     }
     private static void Click(System.Windows.Automation.AutomationElement parent,string name)

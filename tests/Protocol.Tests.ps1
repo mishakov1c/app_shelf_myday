@@ -1,0 +1,68 @@
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot -Parent
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$stage=Join-Path ([IO.Path]::GetTempPath()) ('MyDayTest-'+[Guid]::NewGuid().ToString('N'))
+$p=$null
+try {
+    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'dist\MyDayPlugin-0.1.0.asplugin'),$stage)
+    $manifest=Get-Content (Join-Path $stage 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if($manifest.id -ne 'appshelf.myday' -or $manifest.apiVersion -ne 1 -or $manifest.capabilities -notcontains 'reminders.read' -or $manifest.capabilities -notcontains 'reminders.write'){throw 'Manifest mismatch'}
+    $p=New-Object System.Diagnostics.Process
+    $p.StartInfo.FileName=Join-Path $stage 'bin\MyDayPlugin.exe'
+    $p.StartInfo.UseShellExecute=$false
+    $p.StartInfo.RedirectStandardInput=$true
+    $p.StartInfo.RedirectStandardOutput=$true
+    $p.StartInfo.CreateNoWindow=$true
+    if(-not $p.Start()){throw 'Process did not start'}
+    $script:requestId=0
+    function Assert($condition,$message){if(-not $condition){throw $message}}
+    function Read-Exact([IO.Stream]$stream,[int]$count){
+        $bytes=New-Object byte[] $count
+        $offset=0
+        while($offset -lt $count){
+            $task=$stream.ReadAsync($bytes,$offset,$count-$offset)
+            if(-not $task.Wait(10000)){throw 'IPC timeout'}
+            if($task.Result -le 0){throw 'Unexpected EOF'}
+            $offset+=$task.Result
+        }
+        return ,$bytes
+    }
+    function Exchange([string]$method,[hashtable]$fields){
+        $script:requestId++
+        $fields.apiVersion=1;$fields.id=$script:requestId;$fields.method=$method
+        $bytes=[Text.Encoding]::UTF8.GetBytes(($fields | ConvertTo-Json -Depth 12 -Compress))
+        $stream=$p.StandardInput.BaseStream
+        $header=[BitConverter]::GetBytes([int]$bytes.Length)
+        $stream.Write($header,0,4);$stream.Write($bytes,0,$bytes.Length);$stream.Flush()
+        $reader=$p.StandardOutput.BaseStream
+        $len=[BitConverter]::ToInt32((Read-Exact $reader 4),0)
+        Assert ($len -gt 0 -and $len -le 65536) 'Bad response frame'
+        $reply=[Text.Encoding]::UTF8.GetString((Read-Exact $reader $len)) | ConvertFrom-Json
+        Assert ($reply.id -eq $script:requestId -and $reply.apiVersion -eq 1) 'Response correlation failed'
+        return $reply
+    }
+    $hello=Exchange 'hello' @{pluginId='appshelf.myday';pluginVersion='0.1.0';locale='en-US';dataDirectory=$stage}
+    Assert ($hello.ok -and $hello.commands[0].label -eq 'My Day') 'English handshake'
+    Assert ((Exchange 'startBackground' @{}).ok) 'Background'
+    $day=[DateTime]::Now.ToString('yyyy-MM-dd')
+    $rows=@(0..16 | ForEach-Object {@{id="r$_";title="Task $_";dueLocal=$day+'T12:00:00';repeat='once';completed=$false;scheduled=$true}})
+    $first=Exchange 'syncReminders' @{reminderPage=@{revision='r1';date=$day;available=$true;offset=0;total=17;rows=@($rows[0..15])}}
+    Assert ($first.ok -and $first.reminderRevision -eq 'r1') 'First page'
+    $last=Exchange 'syncReminders' @{reminderPage=@{revision='r1';date=$day;available=$true;offset=16;total=17;rows=@($rows[16])}}
+    Assert ($last.ok -and $last.reminderRevision -eq 'r1') 'Final page'
+    $poll=Exchange 'pollReminderActions' @{reminderRevision='r1'}
+    Assert ($poll.ok -and $null -eq $poll.reminderAction) 'Unexpected action'
+    $bad=Exchange 'syncReminders' @{reminderPage=@{revision='r2';date=$day;available=$true;offset=16;total=17;rows=@($rows[16])}}
+    Assert (-not $bad.ok) 'Unexpected continuation accepted'
+    $empty=Exchange 'syncReminders' @{reminderPage=@{revision='r3';date=$day;available=$true;offset=0;total=0;rows=@()}}
+    Assert ($empty.ok -and $empty.reminderRevision -eq 'r3') 'Empty day'
+    $unavailable=Exchange 'syncReminders' @{reminderPage=@{revision='r4';date=$day;available=$false;offset=0;total=0;rows=@()}}
+    Assert ($unavailable.ok) 'Unavailable snapshot'
+    Assert ((Exchange 'ping' @{}).ok) 'Ping'
+    Assert ((Exchange 'shutdown' @{}).ok) 'Shutdown'
+    Assert ($p.WaitForExit(10000) -and $p.ExitCode -eq 0) 'Process did not shut down cleanly'
+    Write-Host 'PASS: packaged process handshake, framing, pagination, invalid continuation, empty/unavailable day, shutdown'
+} finally {
+    if($null -ne $p){if(-not $p.HasExited){$p.Kill();$p.WaitForExit()};$p.Dispose()}
+    if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
+}

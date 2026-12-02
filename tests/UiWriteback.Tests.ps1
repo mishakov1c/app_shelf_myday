@@ -106,7 +106,7 @@ $scenario=@'
                         CloseEditor(editor);
                         continue;
                     }
-                    if(i==3){SetValue(editor,"TaskDate",expected.Date.ToString("d",CultureInfo.CurrentCulture));SetValue(editor,"TaskTime","13:17");}
+                    if(i==3){SetValue(editor,"TaskDate",expected.Date.ToString("d",System.Globalization.CultureInfo.CurrentCulture));SetValue(editor,"TaskTime","13:17");}
                     Click(editor,"Save");sync();sync();
                     ReminderItem item=Load().Reminders.Find(delegate(ReminderItem candidate){return candidate.Id=="ui-"+keys[i];});
                     DateTime actual;

@@ -14,22 +14,22 @@ using AppShelf;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("MyDayPlugin")]
-[assembly: AssemblyVersion("0.1.1.0")]
-[assembly: AssemblyFileVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
+[assembly: AssemblyFileVersion("0.1.2.0")]
 
 namespace AppShelf.MyDay
 {
     internal static class MyDayPlugin
     {
         private const string Id = "appshelf.myday";
-        private const string Version = "0.1.1";
+        private const string Version = "0.1.2";
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
         private static Window window;
-        private static StackPanel active, done;
+        private static StackPanel active, done, skipped;
         private static TextBlock status, heading, activeHeading;
         private static Button create;
-        private static Expander completed;
+        private static Expander completed, skippedSection;
         private static readonly List<Button> taskActions = new List<Button>();
         private static readonly List<MenuItem> menuActions = new List<MenuItem>();
         private static string renderedRevision, renderedDate;
@@ -103,7 +103,7 @@ namespace AppShelf.MyDay
         private static PluginWidget[] Indicator()
         {
             bool current=state.Available && state.Date==DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
-            int remaining=Array.FindAll(state.Rows,delegate(PluginReminderRow row){return !row.Completed;}).Length;
+            int remaining=Array.FindAll(state.Rows,delegate(PluginReminderRow row){return !row.Completed && !row.Skipped;}).Length;
             return new[]{new PluginWidget {Id="today",Title=T("Мой день","My Day"),Kind="indicator",
                 Elements=new[]{new PluginWidgetElement {Type="text",Label=current?T("Дел: ","Tasks: ")+remaining:T("Нет данных","No data")},
                     new PluginWidgetElement {Type="action",Label=T("Открыть","Open"),CommandId="open"}}}};
@@ -144,7 +144,11 @@ namespace AppShelf.MyDay
             completed=new Expander {Header=T("Выполненные","Completed"),Foreground=PluginTheme.Secondary,
                 Content=done,IsExpanded=false,Margin=new Thickness(0,16,0,0)};
             AutomationProperties.SetName(completed,T("Выполненные","Completed"));body.Children.Add(completed);
-            window.Closed+=delegate {window=null;active=null;done=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
+            skipped=new StackPanel();
+            skippedSection=new Expander {Header=T("Пропущенные","Skipped"),Foreground=PluginTheme.Secondary,
+                Content=skipped,IsExpanded=false,Margin=new Thickness(0,16,0,0)};
+            AutomationProperties.SetName(skippedSection,T("Пропущенные","Skipped"));body.Children.Add(skippedSection);
+            window.Closed+=delegate {window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
             Refresh();window.Show();
         }
 
@@ -187,28 +191,44 @@ namespace AppShelf.MyDay
                 CornerRadius=new CornerRadius(10),Padding=new Thickness(11,9,11,9),Margin=new Thickness(0,0,0,7)};
             AutomationProperties.SetName(card,row.Title);
             DockPanel line=new DockPanel {LastChildFill=true};card.Child=line;
-            Button toggle=RowAction(row.Completed?"✓":"○",row.Completed?T("Восстановить","Restore"):T("Готово","Complete"),row,
-                delegate {Queue(row,row.Completed?"restore":"complete");});
-            toggle.FontSize=23;toggle.Margin=new Thickness(0,0,10,0);toggle.Foreground=row.Completed?PluginTheme.Green:PluginTheme.Secondary;
+            bool closed=row.Completed || row.Skipped;
+            Button toggle=RowAction(row.Skipped?"↶":row.Completed?"✓":"○",closed?T("Восстановить","Restore"):T("Готово","Complete"),row,
+                delegate {Queue(row,closed?"restore":"complete");});
+            toggle.FontSize=23;toggle.Margin=new Thickness(0,0,10,0);toggle.Foreground=row.Skipped?PluginTheme.Amber:row.Completed?PluginTheme.Green:PluginTheme.Secondary;
             DockPanel.SetDock(toggle,Dock.Left);line.Children.Add(toggle);
             StackPanel actions=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
-            if(!row.Completed)actions.Children.Add(RowAction("◷",T("Перенести","Move"),row,delegate {OpenEditor(row,true);}));
+            if(!closed)actions.Children.Add(RowAction("◷",T("Перенести","Move"),row,delegate {OpenEditor(row,true);}));
+            if(!closed && state.SupportsSkip)
+                actions.Children.Add(RowAction("⏭",T("Пропустить","Skip"),row,delegate {Queue(row,"skip");}));
             if(CanEdit(row))actions.Children.Add(RowAction("✎",T("Изменить","Edit"),row,delegate {OpenEditor(row,false);}));
             DockPanel.SetDock(actions,Dock.Right);line.Children.Add(actions);
             StackPanel details=new StackPanel {VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0)};
-            TextBlock title=Label(row.Title,14,row.Completed);title.FontWeight=FontWeights.SemiBold;
+            TextBlock title=Label(row.Title,14,closed);title.FontWeight=FontWeights.SemiBold;
             if(row.Completed)title.TextDecorations=TextDecorations.Strikethrough;
             details.Children.Add(title);
             DateTime due;string clock=DateTime.TryParse(row.DueLocal,CultureInfo.InvariantCulture,DateTimeStyles.None,out due)?due.ToString("HH:mm"):row.DueLocal;
             string repeat=RepeatLabel(row);
             TextBlock meta=Label(clock+(repeat.Length==0?"":"   ·   "+repeat),12,true);meta.Margin=new Thickness(0,4,0,0);details.Children.Add(meta);
-            if(!row.Completed && due!=DateTime.MinValue && due<DateTime.Now)meta.Foreground=PluginTheme.Amber;
+            if(row.Skipped){meta.Text+=" · "+T("Пропущено","Skipped");meta.Foreground=PluginTheme.Amber;}
+            else if(!closed && due!=DateTime.MinValue && due<DateTime.Now)meta.Foreground=PluginTheme.Amber;
+            ContextMenu menu=new ContextMenu();
             if(CanEdit(row))
             {
                 details.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e){if(e.ClickCount==2)OpenEditor(row,false);};
-                ContextMenu menu=new ContextMenu();MenuItem item=new MenuItem {Header=T("Изменить","Edit")};
-                item.Click+=delegate {OpenEditor(row,false);};menu.Items.Add(item);menuActions.Add(item);card.ContextMenu=menu;
+                MenuItem item=new MenuItem {Header=T("Изменить","Edit")};
+                item.Click+=delegate {OpenEditor(row,false);};menu.Items.Add(item);menuActions.Add(item);
             }
+            if(!closed && state.SupportsSkip)
+            {
+                MenuItem item=new MenuItem {Header=T("Пропустить срабатывание","Skip occurrence")};
+                item.Click+=delegate {Queue(row,"skip");};menu.Items.Add(item);menuActions.Add(item);
+                if(!String.IsNullOrEmpty(row.SeriesId))
+                {
+                    MenuItem day=new MenuItem {Header=T("Пропустить сегодня (всю серию)","Skip today (whole series)")};
+                    day.Click+=delegate {Queue(row,"skipDay");};menu.Items.Add(day);menuActions.Add(day);
+                }
+            }
+            if(menu.Items.Count>0)card.ContextMenu=menu;
             line.Children.Add(details);return card;
         }
 
@@ -218,16 +238,19 @@ namespace AppShelf.MyDay
             if(renderedRevision==state.Revision && renderedDate==state.Date && renderedAvailable==state.Available && active.Children.Count>0)
             {UpdateControls();return;}
             renderedRevision=state.Revision;renderedDate=state.Date;renderedAvailable=state.Available;
-            active.Children.Clear();done.Children.Clear();taskActions.Clear();menuActions.Clear();
-            int remaining=0,finished=0;
+            active.Children.Clear();done.Children.Clear();skipped.Children.Clear();taskActions.Clear();menuActions.Clear();
+            int remaining=0,finished=0,omitted=0;
             foreach(PluginReminderRow row in state.Rows)
             {
-                (row.Completed?done:active).Children.Add(TaskCard(row));
-                if(row.Completed)finished++;else remaining++;
+                (row.Skipped?skipped:row.Completed?done:active).Children.Add(TaskCard(row));
+                if(row.Skipped)omitted++;else if(row.Completed)finished++;else remaining++;
             }
             if(remaining==0)active.Children.Add(Label(state.Available?T("На сегодня больше нет дел.","No remaining tasks today."):T("Данные пока недоступны.","Data is not available yet."),14,true));
             if(finished==0)done.Children.Add(Label(T("Пока нет выполненных дел.","No completed tasks yet."),13,true));
             completed.Header=T("Выполненные","Completed")+" ("+finished+")";
+            skippedSection.Header=T("Пропущенные","Skipped")+" ("+omitted+")";
+            skippedSection.Visibility=state.SupportsSkip || omitted>0?Visibility.Visible:Visibility.Collapsed;
+            if(omitted==0)skipped.Children.Add(Label(T("Нет пропущенных дел.","No skipped tasks."),13,true));
             UpdateControls();
         }
 
@@ -251,9 +274,7 @@ namespace AppShelf.MyDay
             TextBox title=new TextBox {Text=row==null?"":row.Title,MaxLength=200,Margin=new Thickness(0,4,0,10)};
             AutomationProperties.SetAutomationId(title,"TaskTitle");
             if(!moving){panel.Children.Add(new TextBlock {Text=T("Название","Title")});panel.Children.Add(title);}
-            DatePicker date=new DatePicker {SelectedDate=initial.Date,Margin=new Thickness(0,4,0,8),Foreground=Brushes.Black,MinHeight=30};
-            // Keep native calendar popup readable; only the outer editor is themed.
-            date.Resources[typeof(System.Windows.Controls.Primitives.DatePickerTextBox)]=new Style(typeof(System.Windows.Controls.Primitives.DatePickerTextBox));
+            DatePicker date=new DatePicker {SelectedDate=initial.Date,Margin=new Thickness(0,4,0,8),MinHeight=32};
             AutomationProperties.SetAutomationId(date,"TaskDate");
             TextBox time=new TextBox {Text=initial.ToString("HH:mm"),Margin=new Thickness(0,4,0,8)};
             AutomationProperties.SetAutomationId(time,"TaskTime");
@@ -343,7 +364,7 @@ namespace AppShelf.MyDay
             if(!DateTime.TryParseExact(state.Date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out date))date=DateTime.Now.Date;
             CultureInfo culture=CultureInfo.GetCultureInfo(ru?"ru-RU":"en-US");
             string day=date.ToString("dddd, d MMMM",culture);heading.Text=Char.ToUpper(day[0],culture)+day.Substring(1);
-            int count=Array.FindAll(state.Rows,delegate(PluginReminderRow row){return !row.Completed;}).Length;
+            int count=Array.FindAll(state.Rows,delegate(PluginReminderRow row){return !row.Completed && !row.Skipped;}).Length;
             status.Text=state.Ready?T("Осталось дел: ","Remaining tasks: ")+count:
                 T("Синхронизация с AppShelf…","Synchronizing with AppShelf…");
             if(state.Status!=null && state.Status!="ok")status.Text+=T(" · Операция отклонена: "," · Operation rejected: ")+state.Status;

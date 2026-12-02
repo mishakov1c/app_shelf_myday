@@ -29,9 +29,110 @@ namespace AppShelf {
   window.Background=Background; window.Foreground=Foreground; window.FontFamily=new FontFamily("Segoe UI"); window.FontSize=13;
   window.Icon=WindowIcon();
   window.Resources.MergedDictionaries.Add(SettingsScrollResources()); window.Resources.MergedDictionaries.Add(SelectionResources());
+  window.Resources.MergedDictionaries.Add(CalendarResources(window.Language.IetfLanguageTag.StartsWith("ru",StringComparison.OrdinalIgnoreCase) || System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"));
+  Style dateText=new Style(typeof(DatePickerTextBox),TextBoxStyle());
+  dateText.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty,VerticalAlignment.Center));
+  window.Resources[typeof(DatePickerTextBox)]=dateText;
   window.Resources[SystemColors.ControlBrushKey]=Brush("#151D2C"); window.Resources[typeof(Button)]=ButtonStyle(); window.Resources[typeof(TextBox)]=TextBoxStyle(); window.Resources[typeof(CheckBox)]=CheckBoxStyle();
   window.SourceInitialized += delegate { try { var hwnd=new System.Windows.Interop.WindowInteropHelper(window).Handle; int enabled=1; if(DwmSetWindowAttribute(hwnd,20,ref enabled,4)!=0) DwmSetWindowAttribute(hwnd,19,ref enabled,4); } catch(DllNotFoundException) {} catch(EntryPointNotFoundException) {} };
  }
+        private static ResourceDictionary CalendarResources(bool ru)
+        {
+            return (ResourceDictionary)XamlReader.Parse(@"
+<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+ xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+ xmlns:p='clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework'>
+ <Style x:Key='CalendarHeader' TargetType='Button'>
+  <Setter Property='Background' Value='#192334'/><Setter Property='Foreground' Value='#F4F7FD'/>
+  <Setter Property='BorderBrush' Value='#34445B'/><Setter Property='Padding' Value='5,3'/>
+  <Setter Property='MinHeight' Value='28'/><Setter Property='VerticalContentAlignment' Value='Center'/>
+  <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
+   <Border x:Name='Chrome' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='4' Padding='{TemplateBinding Padding}'>
+    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+   </Border><ControlTemplate.Triggers>
+    <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Chrome' Property='Background' Value='#30415C'/></Trigger>
+    <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Chrome' Property='BorderBrush' Value='#88B8FF'/></Trigger>
+    <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.4'/></Trigger>
+   </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key='CalendarDay' TargetType='p:CalendarDayButton'>
+  <Setter Property='Background' Value='#192334'/><Setter Property='Foreground' Value='#F4F7FD'/>
+  <Setter Property='MinWidth' Value='32'/><Setter Property='MinHeight' Value='28'/>
+  <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='p:CalendarDayButton'>
+   <Border x:Name='Chrome' Background='{TemplateBinding Background}' BorderBrush='Transparent' BorderThickness='1' CornerRadius='4'>
+    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+   </Border><ControlTemplate.Triggers>
+    <Trigger Property='IsInactive' Value='True'><Setter Property='Foreground' Value='#AABAD0'/></Trigger>
+    <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Chrome' Property='Background' Value='#30415C'/></Trigger>
+    <Trigger Property='IsToday' Value='True'><Setter TargetName='Chrome' Property='BorderBrush' Value='#88B8FF'/></Trigger>
+    <Trigger Property='IsSelected' Value='True'><Setter TargetName='Chrome' Property='Background' Value='#88B8FF'/><Setter Property='Foreground' Value='#0E1420'/></Trigger>
+    <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Chrome' Property='BorderBrush' Value='#F4F7FD'/></Trigger>
+    <Trigger Property='IsBlackedOut' Value='True'><Setter Property='Opacity' Value='0.3'/></Trigger>
+    <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.3'/></Trigger>
+   </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key='CalendarMonth' TargetType='p:CalendarButton'>
+  <Setter Property='Background' Value='#192334'/><Setter Property='Foreground' Value='#F4F7FD'/>
+  <Setter Property='MinWidth' Value='56'/><Setter Property='MinHeight' Value='38'/>
+  <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='p:CalendarButton'>
+   <Border x:Name='Chrome' Background='{TemplateBinding Background}' BorderBrush='Transparent' BorderThickness='1' CornerRadius='4'>
+    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+   </Border><ControlTemplate.Triggers>
+    <Trigger Property='IsInactive' Value='True'><Setter Property='Foreground' Value='#AABAD0'/></Trigger>
+    <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Chrome' Property='Background' Value='#30415C'/></Trigger>
+    <Trigger Property='HasSelectedDays' Value='True'><Setter TargetName='Chrome' Property='BorderBrush' Value='#88B8FF'/></Trigger>
+    <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Chrome' Property='BorderBrush' Value='#F4F7FD'/></Trigger>
+   </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key='CalendarItem' TargetType='p:CalendarItem'>
+  <Setter Property='Foreground' Value='#F4F7FD'/>
+  <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='p:CalendarItem'>
+   <ControlTemplate.Resources>
+    <DataTemplate x:Key='{x:Static p:CalendarItem.DayTitleTemplateResourceKey}'><TextBlock Text='{Binding}' Foreground='#AABAD0' HorizontalAlignment='Center' VerticalAlignment='Center'/></DataTemplate>
+   </ControlTemplate.Resources>
+   <Grid x:Name='PART_Root'>
+    <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='*'/></Grid.RowDefinitions>
+    <DockPanel Margin='0,0,0,5'>
+     <Button x:Name='PART_PreviousButton' DockPanel.Dock='Left' Content='&#x2039;' Width='32' Style='{StaticResource CalendarHeader}'/>
+     <Button x:Name='PART_NextButton' DockPanel.Dock='Right' Content='&#x203A;' Width='32' Style='{StaticResource CalendarHeader}'/>
+     <Button x:Name='PART_HeaderButton' Style='{StaticResource CalendarHeader}'/>
+    </DockPanel>
+    <Grid x:Name='PART_MonthView' Grid.Row='1'>
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+    </Grid>
+    <Grid x:Name='PART_YearView' Grid.Row='1' Visibility='Collapsed'>
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+    </Grid>
+   </Grid><ControlTemplate.Triggers>
+    <DataTrigger Binding='{Binding DisplayMode, RelativeSource={RelativeSource AncestorType={x:Type Calendar}}}' Value='Year'><Setter TargetName='PART_MonthView' Property='Visibility' Value='Collapsed'/><Setter TargetName='PART_YearView' Property='Visibility' Value='Visible'/></DataTrigger>
+    <DataTrigger Binding='{Binding DisplayMode, RelativeSource={RelativeSource AncestorType={x:Type Calendar}}}' Value='Decade'><Setter TargetName='PART_MonthView' Property='Visibility' Value='Collapsed'/><Setter TargetName='PART_YearView' Property='Visibility' Value='Visible'/></DataTrigger>
+   </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key='ReminderCalendar' TargetType='Calendar'>
+  <Setter Property='Background' Value='#192334'/><Setter Property='Foreground' Value='#F4F7FD'/>
+  <Setter Property='BorderBrush' Value='#34445B'/><Setter Property='CalendarDayButtonStyle' Value='{StaticResource CalendarDay}'/>
+  <Setter Property='CalendarButtonStyle' Value='{StaticResource CalendarMonth}'/><Setter Property='CalendarItemStyle' Value='{StaticResource CalendarItem}'/>
+  <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Calendar'>
+   <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='8' Padding='8'>
+    <p:CalendarItem x:Name='PART_CalendarItem' Style='{TemplateBinding CalendarItemStyle}' Width='258' Height='230'/>
+   </Border></ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType='DatePicker'>
+  <Setter Property='Background' Value='#192334'/><Setter Property='Foreground' Value='#F4F7FD'/><Setter Property='BorderBrush' Value='#34445B'/>
+  <Setter Property='VerticalContentAlignment' Value='Center'/><Setter Property='CalendarStyle' Value='{StaticResource ReminderCalendar}'/>
+  <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='DatePicker'>
+   <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='8'>
+    <DockPanel>
+     <Button x:Name='PART_Button' Content='&#x25A6;' AutomationProperties.Name='__OPEN_CALENDAR__' ToolTip='__OPEN_CALENDAR__ (Alt+↓)' DockPanel.Dock='Right' Width='30' Margin='0,2,2,2' MinHeight='0' Padding='0' Focusable='False'/>
+     <Popup x:Name='PART_Popup' Placement='Bottom' PlacementTarget='{Binding RelativeSource={RelativeSource TemplatedParent}}' StaysOpen='False' AllowsTransparency='True'/>
+     <p:DatePickerTextBox x:Name='PART_TextBox' Background='Transparent' Foreground='{TemplateBinding Foreground}' BorderThickness='0' Padding='8,4' VerticalContentAlignment='Center'/>
+    </DockPanel>
+   </Border></ControlTemplate></Setter.Value></Setter>
+ </Style>
+</ResourceDictionary>".Replace("__OPEN_CALENDAR__",ru?"Открыть календарь":"Open calendar"));
+        }
  internal static Button Button(string caption,bool primary=false) { var button=new Button { Content=caption, Margin=new Thickness(0,0,8,8) }; if(primary) { button.Background=Accent; button.Foreground=Background; button.BorderBrush=Accent; } return button; }
  internal static TextBlock Label(string caption,double size,bool muted=false) { return new TextBlock { Text=caption,FontSize=size,TextWrapping=TextWrapping.Wrap,Foreground=muted?Secondary:Foreground }; }
  internal static TextBox Report() { return new TextBox { IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=12.5,Padding=new Thickness(12),TextWrapping=TextWrapping.NoWrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto }; }

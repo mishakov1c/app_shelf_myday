@@ -7,3 +7,6 @@ Preview 0.1.1: redesigned AppShelf-style task cards, editors and optional bottom
 Сборка: Windows PowerShell 5.1, `./Build.ps1`. Пакет устанавливается через менеджер плагинов AppShelf.
 
 0.1.0 — окно текущего дня, синхронизация, создание, редактирование, выполнение, восстановление, перенос. 0.1.1 — новый интерфейс и компактный индикатор. 0.2.0 — сортировка, массовые действия, расширенные виджеты. 0.3.0 — автооткрытие.
+
+
+0.1.2 Preview: skipped tasks and restoration, separate collapsed Skipped section, remaining count excludes skipped tasks, and dark date entry/calendar. Skip commands require a compatible host advertising supportsSkip; on older hosts the controls are hidden. Full-day skip is available in the task context menu for recurring series.

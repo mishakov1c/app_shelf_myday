@@ -94,6 +94,7 @@ namespace AppShelf
         [DataMember(Name = "dueLocal", IsRequired = true)] public string DueLocal { get; set; }
         [DataMember(Name = "repeat", IsRequired = true)] public string Repeat { get; set; }
         [DataMember(Name = "completed", IsRequired = true)] public bool Completed { get; set; }
+        [DataMember(Name = "skipped", EmitDefaultValue = false)] public bool Skipped { get; set; }
         [DataMember(Name = "scheduled", IsRequired = true)] public bool Scheduled { get; set; }
         [DataMember(Name = "schedule", EmitDefaultValue = false)] public PluginReminderSchedule Schedule { get; set; }
         [DataMember(Name = "seriesId", EmitDefaultValue = false)] public string SeriesId { get; set; }
@@ -107,6 +108,7 @@ namespace AppShelf
         [DataMember(Name = "revision", IsRequired = true)] public string Revision { get; set; }
         [DataMember(Name = "date", IsRequired = true)] public string Date { get; set; }
         [DataMember(Name = "available", IsRequired = true)] public bool Available { get; set; }
+        [DataMember(Name = "supportsSkip", EmitDefaultValue = false)] public bool SupportsSkip { get; set; }
         [DataMember(Name = "offset", IsRequired = true)] public int Offset { get; set; }
         [DataMember(Name = "total", IsRequired = true)] public int Total { get; set; }
         [DataMember(Name = "rows", IsRequired = true)] public PluginReminderRow[] Rows { get; set; }

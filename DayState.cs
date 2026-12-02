@@ -12,10 +12,10 @@ namespace AppShelf.MyDay
         private readonly HashSet<string> ids = new HashSet<string>(StringComparer.Ordinal);
         private string stagedRevision, stagedDate;
         private int total, sequence;
-        private bool stagedAvailable, syncing, awaitingSnapshot;
+        private bool stagedAvailable, stagedSupportsSkip, syncing, awaitingSnapshot;
         internal PluginReminderRow[] Rows = new PluginReminderRow[0];
         internal string Revision, Date, Status;
-        internal bool Available;
+        internal bool Available, SupportsSkip;
         internal PluginReminderAction Pending;
         internal bool Ready { get { return Available && !syncing && !awaitingSnapshot && Pending == null &&
             Date == DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); } }
@@ -33,25 +33,25 @@ namespace AppShelf.MyDay
             if (page.Offset == 0)
             {
                 staging.Clear(); ids.Clear(); stagedRevision=page.Revision; stagedDate=page.Date;
-                total=page.Total; stagedAvailable=page.Available; syncing=true;
+                total=page.Total; stagedAvailable=page.Available; stagedSupportsSkip=page.SupportsSkip; syncing=true;
             }
             if (!syncing || stagedRevision!=page.Revision || stagedDate!=page.Date ||
-                stagedAvailable!=page.Available || total!=page.Total || staging.Count!=page.Offset)
+                stagedAvailable!=page.Available || stagedSupportsSkip!=page.SupportsSkip || total!=page.Total || staging.Count!=page.Offset)
                 throw new InvalidDataException("Inconsistent reminder page.");
             foreach (PluginReminderRow row in page.Rows)
             {
-                if (row==null || String.IsNullOrWhiteSpace(row.Id) || !ids.Add(row.Id))
+                if (row==null || (row.Skipped && (row.Completed || row.Scheduled || row.Projected || !page.SupportsSkip)) || String.IsNullOrWhiteSpace(row.Id) || !ids.Add(row.Id))
                     throw new InvalidDataException("Invalid reminder identity.");
                 staging.Add(row);
             }
             if (staging.Count != total) return false;
-            Rows=staging.ToArray(); Revision=stagedRevision; Date=stagedDate; Available=stagedAvailable;
+            Rows=staging.ToArray(); Revision=stagedRevision; Date=stagedDate; Available=stagedAvailable; SupportsSkip=stagedSupportsSkip;
             syncing=false; awaitingSnapshot=false; return true;
         }
 
         internal bool Queue(PluginReminderAction action)
         {
-            if (!Ready || action==null) return false;
+            if (!Ready || action==null || (!SupportsSkip && (action.Action=="skip" || action.Action=="skipDay"))) return false;
             action.Sequence=checked(++sequence); action.Revision=Revision; Pending=action; Status=null;
             return true;
         }

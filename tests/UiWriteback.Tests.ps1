@@ -41,7 +41,7 @@ $scenario=@'
                     Assert(runtime.State(id).Status=="running","MyDay runtime failure");
                 };
                 sync();
-                Wait(runtime.InvokeAsync(id,"0.1.1","open"));
+                Wait(runtime.InvokeAsync(id,"0.1.2","open"));
                 System.Windows.Automation.AutomationElement desktop=System.Windows.Automation.AutomationElement.RootElement;
                 System.Windows.Automation.AutomationElement form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing");
@@ -54,6 +54,15 @@ $scenario=@'
                 ClickTask(form,"Initial task","Restore");
                 sync();sync();
                 Assert(!ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI restore did not persist");
+                ClickTask(form,"Initial task","Skip");
+                sync();sync();
+                Assert(Load().Reminders[0].TaskSkipped && !ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI skip did not persist");
+                System.Windows.Automation.AutomationElement skipped=Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Skipped",System.Windows.Automation.TreeScope.Descendants);
+                Assert(skipped!=null,"Skipped section missing");
+                ((System.Windows.Automation.ExpandCollapsePattern)skipped.GetCurrentPattern(System.Windows.Automation.ExpandCollapsePattern.Pattern)).Expand();
+                ClickTask(form,"Initial task","Restore");
+                sync();sync();
+                Assert(!Load().Reminders[0].TaskSkipped && !ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI restore skipped task failed");
                 Click(form,"Add");
                 System.Windows.Automation.AutomationElement editor=FindEditor(desktop,form,"New task");
                 Assert(editor!=null,"New task editor missing");
@@ -244,5 +253,5 @@ $fixture=$fixture.Replace($marker,$scenario+$marker)
 $fixture=$fixture.Replace("'WPF\PresentationCore.dll','WPF\PresentationFramework.dll'","'WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationClient.dll','WPF\UIAutomationTypes.dll'")
 $fixture=$fixture.Replace(".GetMethod('Run').Invoke(", ".GetMethod('MyDayWriteback').Invoke(")
 $env:MYDAY_TEST_HOST=[IO.Path]::GetFullPath($HostSourceDirectory)
-$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.1.1.asplugin'
+$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.1.2.asplugin'
 try { & ([scriptblock]::Create($fixture)) } finally { Remove-Item Env:MYDAY_TEST_HOST,Env:MYDAY_TEST_PACKAGE -ErrorAction SilentlyContinue }

@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: mishakov1c/app_shelf
-          ref: a1bcb93a28c8268e56f2c9b2917c750ad6b90712
+          ref: ad3d8513667f8a52eda0811788edaea7313b8178
           path: .host-compat
           persist-credentials: false
       - name: Test actual host runtime

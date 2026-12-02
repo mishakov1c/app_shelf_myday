@@ -2,7 +2,7 @@
 
 Independent AppShelf plugin for today's reminders. C# / WPF / .NET Framework 4.8. AppShelf remains the sole owner of reminder data; communication uses API v1 over redirected process streams.
 
-Preview 0.1.1: redesigned AppShelf-style task cards, editors and optional bottom-panel indicator. Requires AppShelf 2.28.0-beta.1 or a compatible host. Install the package once; subsequent versions are offered by the AppShelf update center.
+Preview 0.1.2: AppShelf-style task cards, optional bottom-panel indicator, skipped tasks and dark date/calendar editor. Use AppShelf 2.28.0-beta.4 or a compatible newer host for skip/restore. Older compatible hosts (2.28.0-beta.1 through beta.3) do not expose skip controls. Install the package once; subsequent versions are offered by the AppShelf update center.
 
 Сборка: Windows PowerShell 5.1, `./Build.ps1`. Пакет устанавливается через менеджер плагинов AppShelf.
 

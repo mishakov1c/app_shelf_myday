@@ -19,6 +19,16 @@ jobs:
       - name: Test packaged IPC process
         shell: powershell
         run: ./tests/Protocol.Tests.ps1
+      - name: Check out pinned AppShelf host
+        uses: actions/checkout@v5
+        with:
+          repository: mishakov1c/app_shelf
+          ref: b984e086a4f24477aa0d0c3282235aeb65f4839c
+          path: .host-compat
+          persist-credentials: false
+      - name: Test actual host runtime
+        shell: powershell
+        run: ./tests/HostIntegration.Tests.ps1 -HostSourceDirectory "$env:GITHUB_WORKSPACE/.host-compat"
       - uses: actions/upload-artifact@v6
         with:
           name: MyDayPlugin

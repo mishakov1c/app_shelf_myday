@@ -49,6 +49,14 @@ namespace AppShelf.MyDay
             syncing=false; awaitingSnapshot=false; return true;
         }
 
+        internal bool HasOtherSeriesTasksToday(PluginReminderRow selected)
+        {
+            if (!SupportsSkip || selected==null || selected.Completed || selected.Skipped || String.IsNullOrEmpty(selected.SeriesId)) return false;
+            return Array.Exists(Rows, delegate(PluginReminderRow row) {
+                return row.Id!=selected.Id && row.SeriesId==selected.SeriesId && !row.Completed && !row.Skipped;
+            });
+        }
+
         internal bool Queue(PluginReminderAction action)
         {
             if (!Ready || action==null || (!SupportsSkip && (action.Action=="skip" || action.Action=="skipDay"))) return false;

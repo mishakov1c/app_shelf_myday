@@ -41,7 +41,7 @@ $scenario=@'
                     Assert(runtime.State(id).Status=="running","MyDay runtime failure");
                 };
                 sync();
-                Wait(runtime.InvokeAsync(id,"0.1.2","open"));
+                Wait(runtime.InvokeAsync(id,"0.1.3","open"));
                 System.Windows.Automation.AutomationElement desktop=System.Windows.Automation.AutomationElement.RootElement;
                 System.Windows.Automation.AutomationElement form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing");
@@ -253,5 +253,5 @@ $fixture=$fixture.Replace($marker,$scenario+$marker)
 $fixture=$fixture.Replace("'WPF\PresentationCore.dll','WPF\PresentationFramework.dll'","'WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationClient.dll','WPF\UIAutomationTypes.dll'")
 $fixture=$fixture.Replace(".GetMethod('Run').Invoke(", ".GetMethod('MyDayWriteback').Invoke(")
 $env:MYDAY_TEST_HOST=[IO.Path]::GetFullPath($HostSourceDirectory)
-$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.1.2.asplugin'
+$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.1.3.asplugin'
 try { & ([scriptblock]::Create($fixture)) } finally { Remove-Item Env:MYDAY_TEST_HOST,Env:MYDAY_TEST_PACKAGE -ErrorAction SilentlyContinue }

@@ -14,15 +14,15 @@ using AppShelf;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("MyDayPlugin")]
-[assembly: AssemblyVersion("0.1.2.0")]
-[assembly: AssemblyFileVersion("0.1.2.0")]
+[assembly: AssemblyVersion("0.1.3.0")]
+[assembly: AssemblyFileVersion("0.1.3.0")]
 
 namespace AppShelf.MyDay
 {
     internal static class MyDayPlugin
     {
         private const string Id = "appshelf.myday";
-        private const string Version = "0.1.2";
+        private const string Version = "0.1.3";
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
         private static Window window;
@@ -220,11 +220,12 @@ namespace AppShelf.MyDay
             }
             if(!closed && state.SupportsSkip)
             {
-                MenuItem item=new MenuItem {Header=T("Пропустить срабатывание","Skip occurrence")};
+                bool other=state.HasOtherSeriesTasksToday(row);
+                MenuItem item=new MenuItem {Header=other?T("Пропустить срабатывание","Skip occurrence"):T("Пропустить","Skip")};
                 item.Click+=delegate {Queue(row,"skip");};menu.Items.Add(item);menuActions.Add(item);
-                if(!String.IsNullOrEmpty(row.SeriesId))
+                if(other)
                 {
-                    MenuItem day=new MenuItem {Header=T("Пропустить сегодня (всю серию)","Skip today (whole series)")};
+                    MenuItem day=new MenuItem {Header=T("Пропустить до конца дня","Skip for rest of today")};
                     day.Click+=delegate {Queue(row,"skipDay");};menu.Items.Add(day);menuActions.Add(day);
                 }
             }

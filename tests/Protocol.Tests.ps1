@@ -3,6 +3,8 @@ $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $stage=Join-Path ([IO.Path]::GetTempPath()) ('MyDayTest-'+[Guid]::NewGuid().ToString('N'))
 $p=$null
+$originalEncoding=[Console]::InputEncoding
+[Console]::InputEncoding=New-Object System.Text.UTF8Encoding($false)
 try {
     [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'dist\MyDayPlugin-0.1.0.asplugin'),$stage)
     $manifest=Get-Content (Join-Path $stage 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -12,8 +14,10 @@ try {
     $p.StartInfo.UseShellExecute=$false
     $p.StartInfo.RedirectStandardInput=$true
     $p.StartInfo.RedirectStandardOutput=$true
+    $p.StartInfo.RedirectStandardError=$true
     $p.StartInfo.CreateNoWindow=$true
     if(-not $p.Start()){throw 'Process did not start'}
+    $stderr=$p.StandardError.ReadToEndAsync()
     $script:requestId=0
     function Assert($condition,$message){if(-not $condition){throw $message}}
     function Read-Exact([IO.Stream]$stream,[int]$count){
@@ -28,6 +32,7 @@ try {
         return ,$bytes
     }
     function Exchange([string]$method,[hashtable]$fields){
+        Write-Host "IPC $method"
         $script:requestId++
         $fields.apiVersion=1;$fields.id=$script:requestId;$fields.method=$method
         $bytes=[Text.Encoding]::UTF8.GetBytes(($fields | ConvertTo-Json -Depth 12 -Compress))
@@ -62,7 +67,11 @@ try {
     Assert ((Exchange 'shutdown' @{}).ok) 'Shutdown'
     Assert ($p.WaitForExit(10000) -and $p.ExitCode -eq 0) 'Process did not shut down cleanly'
     Write-Host 'PASS: packaged process handshake, framing, pagination, invalid continuation, empty/unavailable day, shutdown'
+} catch {
+    if($null -ne $p -and $p.HasExited){Write-Host "Child exit: $($p.ExitCode)";if($null -ne $stderr){Write-Host $stderr.Result}}
+    throw
 } finally {
+    [Console]::InputEncoding=$originalEncoding
     if($null -ne $p){if(-not $p.HasExited){$p.Kill();$p.WaitForExit()};$p.Dispose()}
     if(Test-Path $stage){Remove-Item $stage -Recurse -Force}
 }

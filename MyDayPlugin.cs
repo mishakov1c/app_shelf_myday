@@ -65,7 +65,7 @@ namespace AppShelf.MyDay
                 }
             }
             catch(EndOfStreamException) {}
-            catch(Exception) {exitCode=1;}
+            catch(Exception ex) {exitCode=1;try {Console.Error.WriteLine("MyDay IPC terminated: "+ex.GetType().Name);}catch(IOException){}}
             finally {try {dispatcher.BeginInvoke(new Action(delegate {Application.Current.Shutdown();}));}catch(InvalidOperationException){}}
         }
 

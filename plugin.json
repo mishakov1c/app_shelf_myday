@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "appshelf.myday",
+  "name": "Мой день",
+  "nameRu": "Мой день",
+  "nameEn": "My Day",
+  "version": "0.1.0",
+  "entryPoint": "bin/MyDayPlugin.exe",
+  "description": "Дела и напоминания текущего дня / Today's reminders and tasks",
+  "publisher": "AppShelf",
+  "capabilities": [
+    "command",
+    "window",
+    "background",
+    "reminders.read",
+    "reminders.write"
+  ],
+  "update": {
+    "provider": "github",
+    "repository": "mishakov1c/app_shelf_myday"
+  }
+}

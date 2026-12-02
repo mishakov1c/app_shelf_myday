@@ -62,12 +62,33 @@ $scenario=@'
                 Click(editor,"Save");
                 sync();sync();
                 Assert(Load().Reminders.Exists(delegate(ReminderItem item){return item.Title=="Created from MyDay";}),"UI create did not persist");
+                Select(form,"Initial task");
+                Click(form,"Edit");
+                editor=FindEditor(desktop,form,"Edit task");
+                Assert(editor!=null,"Edit task editor missing");
+                box=Find(editor,System.Windows.Automation.AutomationElement.ControlTypeProperty,System.Windows.Automation.ControlType.Edit,System.Windows.Automation.TreeScope.Descendants);
+                Assert(box!=null,"Edit title input missing");
+                ((System.Windows.Automation.ValuePattern)box.GetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern)).SetValue("Renamed from MyDay");
+                Click(editor,"Save");
+                sync();sync();
+                ReminderItem edited=Load().Reminders.Find(delegate(ReminderItem item){return item.Id=="ui-task";});
+                Assert(edited!=null && edited.Title=="Renamed from MyDay","UI edit did not persist");
+                Select(form,"Renamed from MyDay");
+                Click(form,"Move");
+                editor=FindEditor(desktop,form,"Move task");
+                Assert(editor!=null,"Move editor missing");
+                Click(editor,"Save");
+                sync();sync();
+                ReminderItem moved=Load().Reminders.Find(delegate(ReminderItem item){return item.Id=="ui-task";});
+                DateTime movedDue;
+                Assert(moved!=null && ReminderStore.TryParse(moved.DueLocal,out movedDue) &&
+                    Math.Abs((movedDue-DateTime.Now.AddHours(1)).TotalMinutes)<2,"UI move did not persist expected due time");
                 Wait(runtime.SetEnabledAsync(id,false));
                 Assert(!runtime.HasReminderReaders(),"Reader still enabled");
             }
         }
         finally {w.Close();}
-        Console.WriteLine("PASS: real MyDay WPF complete, restore, create through native IPC and persisted host reminder store");
+        Console.WriteLine("PASS: real MyDay WPF complete, restore, create, edit and move through native IPC and persisted host reminder store");
     }
     private static void Wait(System.Threading.Tasks.Task task)
     {

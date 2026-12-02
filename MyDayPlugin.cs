@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Globalization;
@@ -162,9 +163,12 @@ namespace AppShelf.MyDay
             editor=form;
             StackPanel panel=new StackPanel {Margin=new Thickness(18)};form.Content=panel;
             TextBox title=new TextBox {Text=row==null?"":row.Title,MaxLength=200,Margin=new Thickness(0,4,0,10)};
+            AutomationProperties.SetAutomationId(title,"TaskTitle");
             if(!moving){panel.Children.Add(new TextBlock {Text=T("Название","Title")});panel.Children.Add(title);}
             DatePicker date=new DatePicker {SelectedDate=initial.Date,Margin=new Thickness(0,4,0,8)};
+            AutomationProperties.SetAutomationId(date,"TaskDate");
             TextBox time=new TextBox {Text=initial.ToString("HH:mm"),Margin=new Thickness(0,4,0,8)};
+            AutomationProperties.SetAutomationId(time,"TaskTime");
             if(!rename)
             {
                 panel.Children.Add(new TextBlock {Text=T("Дата","Date")});panel.Children.Add(date);
@@ -173,10 +177,11 @@ namespace AppShelf.MyDay
             if(moving)
             {
                 ComboBox quick=new ComboBox {Margin=new Thickness(0,4,0,8)};
+            AutomationProperties.SetAutomationId(quick,"MovePreset");
                 foreach(string label in new[]{T("Через час","In one hour"),T("Позже сегодня","Later today"),T("Завтра","Tomorrow"),T("Следующий понедельник","Next Monday"),T("Выбрать дату и время","Custom date and time")})quick.Items.Add(label);
                 quick.SelectionChanged+=delegate {
                     DateTime now=DateTime.Now, target=now.AddHours(1);
-                    if(quick.SelectedIndex==1)target=now.Date.AddHours(20)>now?now.Date.AddHours(20):now.Date.AddDays(1).AddSeconds(-1);
+                    if(quick.SelectedIndex==1)target=now.Date.AddHours(20)>now?now.Date.AddHours(20):now.Date.AddHours(23).AddMinutes(59);
                     if(quick.SelectedIndex==2)target=now.AddDays(1);
                     if(quick.SelectedIndex==3)target=now.Date.AddDays(7-((int)now.DayOfWeek+6)%7).Add(now.TimeOfDay);
                     if(quick.SelectedIndex>=0 && quick.SelectedIndex<4){date.SelectedDate=target.Date;time.Text=target.ToString("HH:mm");}
@@ -184,21 +189,27 @@ namespace AppShelf.MyDay
             }
             string[] modes={"once","hourly","daily","weekly","monthly","yearly","weekdays","weekends","custom_weekdays"};
             ComboBox repeat=new ComboBox {Margin=new Thickness(0,4,0,8)};
+            AutomationProperties.SetAutomationId(repeat,"RepeatMode");
             foreach(string label in new[]{T("Однократно","Once"),T("Каждые N часов","Every N hours"),T("Ежедневно","Daily"),T("Еженедельно","Weekly"),T("Ежемесячно","Monthly"),T("Ежегодно","Yearly"),T("Будни","Weekdays"),T("Выходные","Weekends"),T("Выбранные дни","Selected weekdays")})repeat.Items.Add(label);
             PluginReminderSchedule original=row==null?null:row.Schedule;
             repeat.SelectedIndex=original==null?0:Array.IndexOf(modes,original.Repeat);
             if(repeat.SelectedIndex<0)repeat.SelectedIndex=0;
             TextBox hours=new TextBox {Text=original==null?"1":(original.RepeatHours??1).ToString(),Margin=new Thickness(0,4,0,8)};
+            AutomationProperties.SetAutomationId(hours,"RepeatHours");
             WrapPanel days=new WrapPanel();CheckBox[] checks=new CheckBox[7];
             string[] names=ru?new[]{"Пн","Вт","Ср","Чт","Пт","Сб","Вс"}:new[]{"Mon","Tue","Wed","Thu","Fri","Sat","Sun"};
-            for(int i=0;i<7;i++){checks[i]=new CheckBox {Content=names[i],Margin=new Thickness(0,0,8,0),IsChecked=original!=null && ((original.RepeatWeekdays??0)&(1<<i))!=0};days.Children.Add(checks[i]);}
+            for(int i=0;i<7;i++){checks[i]=new CheckBox {Content=names[i],Margin=new Thickness(0,0,8,0),IsChecked=original!=null && ((original.RepeatWeekdays??0)&(1<<i))!=0};AutomationProperties.SetAutomationId(checks[i],"Weekday"+i);days.Children.Add(checks[i]);}
             CheckBox quiet=new CheckBox {Content=T("Тихие часы","Quiet hours"),IsChecked=original!=null && original.QuietStartHour.HasValue};
+            AutomationProperties.SetAutomationId(quiet,"QuietHours");
             TextBox start=new TextBox {Text=(original==null?22:original.QuietStartHour??22).ToString(),Width=70};
+            AutomationProperties.SetAutomationId(start,"QuietStart");
             TextBox end=new TextBox {Text=(original==null?7:original.QuietEndHour??7).ToString(),Width=70};
+            AutomationProperties.SetAutomationId(end,"QuietEnd");
             StackPanel quietPanel=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,5,0,8)};
             quietPanel.Children.Add(start);quietPanel.Children.Add(new TextBlock {Text=" — "});quietPanel.Children.Add(end);
             if(!moving && !rename)
             {
+                if(row!=null && row.Repeat!="once")panel.Children.Add(new TextBlock {Text=T("Изменяется расписание всей серии.","Changes apply to the entire series."),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
                 panel.Children.Add(new TextBlock {Text=T("Повтор","Repeat")});panel.Children.Add(repeat);
                 panel.Children.Add(hours);panel.Children.Add(days);panel.Children.Add(quiet);panel.Children.Add(quietPanel);
                 Action update=delegate {bool hourly=repeat.SelectedIndex==1;hours.Visibility=hourly?Visibility.Visible:Visibility.Collapsed;quiet.Visibility=hours.Visibility;quietPanel.Visibility=hourly&&quiet.IsChecked==true?Visibility.Visible:Visibility.Collapsed;days.Visibility=repeat.SelectedIndex==8?Visibility.Visible:Visibility.Collapsed;};

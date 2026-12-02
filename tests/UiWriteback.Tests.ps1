@@ -13,6 +13,9 @@ $scenario=@'
         DateTime day=DateTime.Now.Date;
         ReminderDocument seed=new ReminderDocument();
         seed.Reminders.Add(new ReminderItem{Id="ui-task",Title="Initial task",Repeat="once",Active=true,DueLocal=ReminderStore.ToValue(day.AddHours(23).AddMinutes(59))});
+        foreach(string key in new[]{"later","tomorrow","monday","custom","stale"})
+            seed.Reminders.Add(new ReminderItem{Id="ui-"+key,Title="Preset "+key,Repeat="once",Active=true,DueLocal=ReminderStore.ToValue(day.AddHours(23).AddMinutes(59))});
+        seed.Reminders.Add(new ReminderItem{Id="ui-series",Title="Recurring task",Repeat="hourly",RepeatHours=2,Active=true,DueLocal=ReminderStore.ToValue(day.AddHours(23).AddMinutes(50))});
         ReminderStore.Save(seed);
         MainWindow w=Open();
         try
@@ -83,12 +86,65 @@ $scenario=@'
                 DateTime movedDue;
                 Assert(moved!=null && ReminderStore.TryParse(moved.DueLocal,out movedDue) &&
                     Math.Abs((movedDue-DateTime.Now.AddHours(1)).TotalMinutes)<2,"UI move did not persist expected due time");
+                Console.WriteLine("PASS: complete, restore, create, edit and one-hour move");
+                string[] keys={"later","tomorrow","monday","custom"};
+                string[] presets={"Later today","Tomorrow","Next Monday","Custom date and time"};
+                for(int i=0;i<keys.Length;i++)
+                {
+                    Select(form,"Preset "+keys[i]);Click(form,"Move");
+                    editor=FindEditor(desktop,form,"Move task");
+                    Assert(editor!=null,"Preset editor missing: "+keys[i]);
+                    Choose(editor,"MovePreset",presets[i]);
+                    DateTime now=DateTime.Now;
+                    DateTime expected=i==0?(now.Date.AddHours(20)>now?now.Date.AddHours(20):now.Date.AddHours(23).AddMinutes(59)):
+                        i==1?now.AddDays(1):i==2?now.Date.AddDays(7-((int)now.DayOfWeek+6)%7).Add(now.TimeOfDay):now.Date.AddDays(1).AddHours(13).AddMinutes(17);
+                    if(i==0 && expected<=now)
+                    {
+                        // No future minute remains today; validation must reject it.
+                        Click(editor,"Save");
+                        Assert(FindEditor(desktop,form,"Move task")!=null,"Past time accepted");
+                        CloseEditor(editor);
+                        continue;
+                    }
+                    if(i==3){SetValue(editor,"TaskDate",expected.Date.ToString("d",CultureInfo.CurrentCulture));SetValue(editor,"TaskTime","13:17");}
+                    Click(editor,"Save");sync();sync();
+                    ReminderItem item=Load().Reminders.Find(delegate(ReminderItem candidate){return candidate.Id=="ui-"+keys[i];});
+                    DateTime actual;
+                    Assert(item!=null && ReminderStore.TryParse(item.DueLocal,out actual) &&
+                        Math.Abs((actual-expected).TotalMinutes)<2,"Incorrect move preset: "+keys[i]);
+                    Console.WriteLine("PASS: move "+keys[i]);
+                }
+                Select(form,"Recurring task");Click(form,"Edit");
+                editor=FindEditor(desktop,form,"Edit task");
+                Assert(editor!=null,"Series editor missing");
+                SetValue(editor,"TaskTitle","Edited recurring task");
+                SetValue(editor,"RepeatHours","3");
+                Toggle(editor,"QuietHours");
+                SetValue(editor,"QuietStart","22");SetValue(editor,"QuietEnd","7");
+                Click(editor,"Save");sync();sync();
+                ReminderItem series=Load().Reminders.Find(delegate(ReminderItem item){return item.Id=="ui-series";});
+                Assert(series!=null && series.Title=="Edited recurring task" && series.Repeat=="hourly" &&
+                    series.RepeatHours==3 && series.QuietStartHour==22 && series.QuietEndHour==7,"Series edit did not persist");
+                Console.WriteLine("PASS: series editing with interval and quiet hours");
+                Click(form,"Add");editor=FindEditor(desktop,form,"New task");
+                Assert(editor!=null,"Validation editor missing");
+                Click(editor,"Save");
+                Assert(FindEditor(desktop,form,"New task")!=null,"Empty title accepted");
+                SetValue(editor,"TaskTitle","Custom weekdays");
+                Choose(editor,"RepeatMode","Selected weekdays");
+                Click(editor,"Save");
+                Assert(FindEditor(desktop,form,"New task")!=null,"Empty weekday mask accepted");
+                Toggle(editor,"Weekday0");Toggle(editor,"Weekday2");
+                Click(editor,"Save");sync();sync();
+                ReminderItem custom=Load().Reminders.Find(delegate(ReminderItem item){return item.Title=="Custom weekdays";});
+                Assert(custom!=null && custom.Repeat=="custom_weekdays" && custom.RepeatWeekdays==5,"Weekday mask did not persist");
+                Console.WriteLine("PASS: editor validation and custom weekdays");
                 Wait(runtime.SetEnabledAsync(id,false));
                 Assert(!runtime.HasReminderReaders(),"Reader still enabled");
             }
         }
         finally {w.Close();}
-        Console.WriteLine("PASS: real MyDay WPF complete, restore, create, edit and move through native IPC and persisted host reminder store");
+        Console.WriteLine("PASS: real MyDay WPF writeback scenarios through native IPC and persisted host reminder store");
     }
     private static void Wait(System.Threading.Tasks.Task task)
     {
@@ -145,6 +201,41 @@ $scenario=@'
                 new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty,System.Windows.Automation.ControlType.Button)));
         Assert(button!=null && button.Current.IsEnabled,"Button unavailable: "+name);
         ((System.Windows.Automation.InvokePattern)button.GetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern)).Invoke();
+        System.Threading.Thread.Sleep(200);
+    }
+    private static System.Windows.Automation.AutomationElement ById(System.Windows.Automation.AutomationElement parent,string id)
+    {
+        var item=Find(parent,System.Windows.Automation.AutomationElement.AutomationIdProperty,id,System.Windows.Automation.TreeScope.Descendants);
+        Assert(item!=null,"Missing UI control: "+id);return item;
+    }
+    private static void SetValue(System.Windows.Automation.AutomationElement parent,string id,string value)
+    {
+        var item=ById(parent,id);
+        object pattern;
+        if(!item.TryGetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern,out pattern))
+        {
+            item=Find(item,System.Windows.Automation.AutomationElement.ControlTypeProperty,System.Windows.Automation.ControlType.Edit,System.Windows.Automation.TreeScope.Descendants);
+            Assert(item!=null,"Missing editable field: "+id);pattern=item.GetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern);
+        }
+        ((System.Windows.Automation.ValuePattern)pattern).SetValue(value);
+    }
+    private static void Toggle(System.Windows.Automation.AutomationElement parent,string id)
+    {
+        ((System.Windows.Automation.TogglePattern)ById(parent,id).GetCurrentPattern(System.Windows.Automation.TogglePattern.Pattern)).Toggle();
+    }
+    private static void Choose(System.Windows.Automation.AutomationElement parent,string id,string name)
+    {
+        var combo=ById(parent,id);
+        var expand=(System.Windows.Automation.ExpandCollapsePattern)combo.GetCurrentPattern(System.Windows.Automation.ExpandCollapsePattern.Pattern);
+        expand.Expand();
+        var item=Find(combo,System.Windows.Automation.AutomationElement.NameProperty,name,System.Windows.Automation.TreeScope.Descendants);
+        Assert(item!=null,"Missing combo option: "+name);
+        ((System.Windows.Automation.SelectionItemPattern)item.GetCurrentPattern(System.Windows.Automation.SelectionItemPattern.Pattern)).Select();
+        if(expand.Current.ExpandCollapseState==System.Windows.Automation.ExpandCollapseState.Expanded)expand.Collapse();
+    }
+    private static void CloseEditor(System.Windows.Automation.AutomationElement editor)
+    {
+        ((System.Windows.Automation.WindowPattern)editor.GetCurrentPattern(System.Windows.Automation.WindowPattern.Pattern)).Close();
         System.Threading.Thread.Sleep(200);
     }
     private static void Select(System.Windows.Automation.AutomationElement form,string title)

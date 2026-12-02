@@ -3,6 +3,20 @@
   "repository": "mishakov1c/app_shelf_myday",
   "releases": [
     {
+      "tag_name": "v0.1.2",
+      "body": "**Full Changelog**: https://github.com/mishakov1c/app_shelf_myday/compare/v0.1.1...v0.1.2",
+      "draft": false,
+      "prerelease": true,
+      "assets": [
+        {
+          "name": "MyDayPlugin-0.1.2.asplugin",
+          "size": 42415,
+          "digest": "sha256:b0e546a0b585a22c3918167865b01c0b18de001d760582d5d380f5e656036909",
+          "browser_download_url": "https://github.com/mishakov1c/app_shelf_myday/releases/download/v0.1.2/MyDayPlugin-0.1.2.asplugin"
+        }
+      ]
+    },
+    {
       "tag_name": "v0.1.1",
       "body": "**Full Changelog**: https://github.com/mishakov1c/app_shelf_myday/compare/v0.1.0...v0.1.1",
       "draft": false,

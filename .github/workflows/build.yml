@@ -29,6 +29,11 @@ jobs:
       - name: Test actual host runtime
         shell: powershell
         run: ./tests/HostIntegration.Tests.ps1 -HostSourceDirectory "$env:GITHUB_WORKSPACE/.host-compat"
+      - name: Test WPF writeback to host store
+        shell: powershell
+        run: |
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File ./tests/UiWriteback.Tests.ps1 -HostSourceDirectory "$env:GITHUB_WORKSPACE/.host-compat"
+          if ($LASTEXITCODE -ne 0) { throw "MyDay UI writeback failed" }
       - uses: actions/upload-artifact@v6
         with:
           name: MyDayPlugin

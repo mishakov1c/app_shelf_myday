@@ -49,7 +49,9 @@ public static class MyDayHostTests
             for(int i=0;i<5;i++){runtime.SyncReminderReadersAsync(first,apply).GetAwaiter().GetResult();Running(runtime,id);}
             PluginReminderSnapshot second=Snapshot("host-rev2",17,true);
             for(int i=0;i<3;i++){runtime.SyncReminderReadersAsync(second,apply).GetAwaiter().GetResult();Running(runtime,id);}
-            runtime.InvokeAsync(id,"0.1.0","open").GetAwaiter().GetResult();
+            PluginWidget[] widgets=runtime.GetWidgetsAsync(id,"0.1.1").GetAwaiter().GetResult();
+            Assert(widgets.Length==1 && widgets[0].Kind=="indicator" && widgets[0].Elements[0].Label.EndsWith("17") && widgets[0].Elements[1].CommandId=="open","Indicator not exposed by host");
+            runtime.InvokeAsync(id,"0.1.1","open").GetAwaiter().GetResult();
             Running(runtime,id);
             runtime.SyncReminderReadersAsync(Snapshot("host-rev3",0,true),apply).GetAwaiter().GetResult();
             Running(runtime,id);
@@ -73,7 +75,7 @@ public static class MyDayHostTests
     }
     $result=$provider.CompileAssemblyFromSource($options,[string[]]$sources)
     if($result.Errors.Count){throw ($result.Errors | Out-String)}
-    $package=Join-Path $root 'dist\MyDayPlugin-0.1.0.asplugin'
+    $package=Join-Path $root 'dist\MyDayPlugin-0.1.1.asplugin'
     $result.CompiledAssembly.GetType('MyDayHostTests').GetMethod('Run').Invoke($null,[object[]]@([string]$temp,[string]$package))
 } finally {
     $provider.Dispose()

@@ -41,43 +41,39 @@ $scenario=@'
                     Assert(runtime.State(id).Status=="running","MyDay runtime failure");
                 };
                 sync();
-                Wait(runtime.InvokeAsync(id,"0.1.0","open"));
+                Wait(runtime.InvokeAsync(id,"0.1.1","open"));
                 System.Windows.Automation.AutomationElement desktop=System.Windows.Automation.AutomationElement.RootElement;
                 System.Windows.Automation.AutomationElement form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing");
-                Select(form,"Initial task");
-                Click(form,"Complete");
+                ClickTask(form,"Initial task","Complete");
                 sync();sync();
                 Assert(ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI complete did not persist");
                 System.Windows.Automation.AutomationElement completed=Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed",System.Windows.Automation.TreeScope.Descendants);
                 Assert(completed!=null,"Completed section missing");
                 ((System.Windows.Automation.ExpandCollapsePattern)completed.GetCurrentPattern(System.Windows.Automation.ExpandCollapsePattern.Pattern)).Expand();
-                Select(form,"Initial task");
-                Click(form,"Restore");
+                ClickTask(form,"Initial task","Restore");
                 sync();sync();
                 Assert(!ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI restore did not persist");
                 Click(form,"Add");
                 System.Windows.Automation.AutomationElement editor=FindEditor(desktop,form,"New task");
                 Assert(editor!=null,"New task editor missing");
-                System.Windows.Automation.AutomationElement box=Find(editor,System.Windows.Automation.AutomationElement.ControlTypeProperty,System.Windows.Automation.ControlType.Edit,System.Windows.Automation.TreeScope.Descendants);
+                System.Windows.Automation.AutomationElement box=ById(editor,"TaskTitle");
                 Assert(box!=null,"Title input missing");
                 ((System.Windows.Automation.ValuePattern)box.GetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern)).SetValue("Created from MyDay");
                 Click(editor,"Save");
                 sync();sync();
                 Assert(Load().Reminders.Exists(delegate(ReminderItem item){return item.Title=="Created from MyDay";}),"UI create did not persist");
-                Select(form,"Initial task");
-                Click(form,"Edit");
+                ClickTask(form,"Initial task","Edit");
                 editor=FindEditor(desktop,form,"Edit task");
                 Assert(editor!=null,"Edit task editor missing");
-                box=Find(editor,System.Windows.Automation.AutomationElement.ControlTypeProperty,System.Windows.Automation.ControlType.Edit,System.Windows.Automation.TreeScope.Descendants);
+                box=ById(editor,"TaskTitle");
                 Assert(box!=null,"Edit title input missing");
                 ((System.Windows.Automation.ValuePattern)box.GetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern)).SetValue("Renamed from MyDay");
                 Click(editor,"Save");
                 sync();sync();
                 ReminderItem edited=Load().Reminders.Find(delegate(ReminderItem item){return item.Id=="ui-task";});
                 Assert(edited!=null && edited.Title=="Renamed from MyDay","UI edit did not persist");
-                Select(form,"Renamed from MyDay");
-                Click(form,"Move");
+                ClickTask(form,"Renamed from MyDay","Move");
                 editor=FindEditor(desktop,form,"Move task");
                 Assert(editor!=null,"Move editor missing");
                 Click(editor,"Save");
@@ -91,7 +87,7 @@ $scenario=@'
                 string[] presets={"Later today","Tomorrow","Next Monday","Custom date and time"};
                 for(int i=0;i<keys.Length;i++)
                 {
-                    Select(form,"Preset "+keys[i]);Click(form,"Move");
+                    ClickTask(form,"Preset "+keys[i],"Move");
                     editor=FindEditor(desktop,form,"Move task");
                     Assert(editor!=null,"Preset editor missing: "+keys[i]);
                     Choose(editor,"MovePreset",presets[i]);
@@ -114,7 +110,7 @@ $scenario=@'
                         Math.Abs((actual-expected).TotalMinutes)<2,"Incorrect move preset: "+keys[i]);
                     Console.WriteLine("PASS: move "+keys[i]);
                 }
-                Select(form,"Recurring task");Click(form,"Edit");
+                ClickTask(form,"Recurring task","Edit");
                 editor=FindEditor(desktop,form,"Edit task");
                 Assert(editor!=null,"Series editor missing");
                 SetValue(editor,"TaskTitle","Edited recurring task");
@@ -238,17 +234,9 @@ $scenario=@'
         ((System.Windows.Automation.WindowPattern)editor.GetCurrentPattern(System.Windows.Automation.WindowPattern.Pattern)).Close();
         System.Threading.Thread.Sleep(200);
     }
-    private static void Select(System.Windows.Automation.AutomationElement form,string title)
+    private static void ClickTask(System.Windows.Automation.AutomationElement form,string title,string action)
     {
-        System.Windows.Automation.AutomationElementCollection items=form.FindAll(System.Windows.Automation.TreeScope.Descendants,
-            new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty,System.Windows.Automation.ControlType.ListItem));
-        foreach(System.Windows.Automation.AutomationElement item in items)
-        {
-            if(item.Current.Name.IndexOf(title,StringComparison.Ordinal)<0)continue;
-            ((System.Windows.Automation.SelectionItemPattern)item.GetCurrentPattern(System.Windows.Automation.SelectionItemPattern.Pattern)).Select();
-            return;
-        }
-        throw new Exception("Task not found: "+title);
+        Click(form,action+": "+title);
     }
 
 '@
@@ -256,5 +244,5 @@ $fixture=$fixture.Replace($marker,$scenario+$marker)
 $fixture=$fixture.Replace("'WPF\PresentationCore.dll','WPF\PresentationFramework.dll'","'WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationClient.dll','WPF\UIAutomationTypes.dll'")
 $fixture=$fixture.Replace(".GetMethod('Run').Invoke(", ".GetMethod('MyDayWriteback').Invoke(")
 $env:MYDAY_TEST_HOST=[IO.Path]::GetFullPath($HostSourceDirectory)
-$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.1.0.asplugin'
+$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.1.1.asplugin'
 try { & ([scriptblock]::Create($fixture)) } finally { Remove-Item Env:MYDAY_TEST_HOST,Env:MYDAY_TEST_PACKAGE -ErrorAction SilentlyContinue }

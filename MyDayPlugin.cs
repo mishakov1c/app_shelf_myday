@@ -8,25 +8,32 @@ using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Globalization;
+using System.Collections.Generic;
+using System.Windows.Input;
 using AppShelf;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("MyDayPlugin")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyFileVersion("0.1.1.0")]
 
 namespace AppShelf.MyDay
 {
     internal static class MyDayPlugin
     {
         private const string Id = "appshelf.myday";
-        private const string Version = "0.1.0";
+        private const string Version = "0.1.1";
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
         private static Window window;
-        private static ListBox active, done;
-        private static TextBlock status;
-        private static Button complete, restore, create, edit, move;
+        private static StackPanel active, done;
+        private static TextBlock status, heading, activeHeading;
+        private static Button create;
+        private static Expander completed;
+        private static readonly List<Button> taskActions = new List<Button>();
+        private static readonly List<MenuItem> menuActions = new List<MenuItem>();
+        private static string renderedRevision, renderedDate;
+        private static bool renderedAvailable;
         private static bool ru;
         private static Window editor;
         private static string editorRevision;
@@ -83,6 +90,7 @@ namespace AppShelf.MyDay
                     reply.Commands=new[]{new PluginCommand {Id="open",Label=T("Мой день","My Day")}};
                     break;
                 case "startBackground": case "ping": case "shutdown": break;
+                case "getWidgets": reply.Widgets=Indicator(); break;
                 case "invoke": if(request.CommandId!="open")throw new InvalidOperationException();Open();break;
                 case "syncReminders": bool published=state.Accept(request.ReminderPage);
                     reply.ReminderRevision=request.ReminderPage.Revision;
@@ -92,65 +100,140 @@ namespace AppShelf.MyDay
             }
         }
 
+        private static PluginWidget[] Indicator()
+        {
+            bool current=state.Available && state.Date==DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+            int remaining=Array.FindAll(state.Rows,delegate(PluginReminderRow row){return !row.Completed;}).Length;
+            return new[]{new PluginWidget {Id="today",Title=T("Мой день","My Day"),Kind="indicator",
+                Elements=new[]{new PluginWidgetElement {Type="text",Label=current?T("Дел: ","Tasks: ")+remaining:T("Нет данных","No data")},
+                    new PluginWidgetElement {Type="action",Label=T("Открыть","Open"),CommandId="open"}}}};
+        }
+
+        private static TextBlock Label(string text,double size,bool muted=false)
+        {
+            return PluginTheme.Label(text,size,muted);
+        }
+
+        private static Button ActionButton(string glyph,string label,bool primary=false)
+        {
+            Button b=PluginTheme.Button(glyph,primary);b.Margin=new Thickness(0);
+            b.ToolTip=label;AutomationProperties.SetName(b,label);
+            return b;
+        }
+
         private static void Open()
         {
             if(window!=null){if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();return;}
-            window=new Window {Title=T("Мой день","My Day"),Width=630,Height=700,MinWidth=380,MinHeight=400,
-                Background=new SolidColorBrush(Color.FromRgb(19,25,33)),Foreground=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterScreen};
-            DockPanel layout=new DockPanel {Margin=new Thickness(20)};window.Content=layout;
-            status=new TextBlock {Margin=new Thickness(0,0,0,12),TextWrapping=TextWrapping.Wrap};
-            DockPanel.SetDock(status,Dock.Top);layout.Children.Add(status);
-            WrapPanel buttons=new WrapPanel {Margin=new Thickness(0,10,0,0)};
-            complete=new Button {Content=T("Готово","Complete"),Padding=new Thickness(12,6,12,6)};
-            restore=new Button {Content=T("Восстановить","Restore"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(8,0,0,0)};
-            complete.Click+=delegate {Queue(active,"complete");};restore.Click+=delegate {Queue(done,"restore");};
-            create=new Button {Content=T("Добавить","Add"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,8,0)};
-            edit=new Button {Content=T("Изменить","Edit"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(8,0,0,0)};
-            move=new Button {Content=T("Перенести","Move"),Padding=new Thickness(12,6,12,6),Margin=new Thickness(8,0,0,0)};
-            create.Click+=delegate {OpenEditor(null,false);};
-            edit.Click+=delegate {OpenEditor(SelectedRow(),false);};
-            move.Click+=delegate {OpenEditor(SelectedRow(),true);};
-            buttons.Children.Add(create);buttons.Children.Add(complete);buttons.Children.Add(restore);buttons.Children.Add(edit);buttons.Children.Add(move);DockPanel.SetDock(buttons,Dock.Bottom);layout.Children.Add(buttons);
-            Grid grid=new Grid();grid.RowDefinitions.Add(new RowDefinition());grid.RowDefinitions.Add(new RowDefinition {Height=new GridLength(1,GridUnitType.Star)});
-            active=new ListBox {Background=Brushes.White};done=new ListBox {Background=Brushes.White};
-            active.SelectionChanged+=delegate {if(active.SelectedItem!=null)done.SelectedItem=null;UpdateControls();};done.SelectionChanged+=delegate {if(done.SelectedItem!=null)active.SelectedItem=null;UpdateControls();};
-            grid.Children.Add(active);
-            Expander expander=new Expander {Header=T("Выполненные","Completed"),Foreground=Brushes.White,Content=done,IsExpanded=false,Margin=new Thickness(0,12,0,0)};
-            Grid.SetRow(expander,1);grid.Children.Add(expander);layout.Children.Add(grid);
-            window.Closed+=delegate {window=null;active=null;done=null;status=null;complete=null;restore=null;create=null;edit=null;move=null;};
+            window=new Window {Title=T("Мой день","My Day"),Width=560,Height=620,MinWidth=380,MinHeight=320,
+                WindowStartupLocation=WindowStartupLocation.CenterScreen};
+            PluginTheme.Prepare(window);
+            DockPanel layout=new DockPanel {Margin=new Thickness(22,20,22,16)};window.Content=layout;
+            DockPanel header=new DockPanel {Margin=new Thickness(0,0,0,18)};
+            create=ActionButton(T("+ Добавить","+ Add"),T("Добавить","Add"),true);
+            create.VerticalAlignment=VerticalAlignment.Center;create.Click+=delegate {OpenEditor(null,false);};
+            DockPanel.SetDock(create,Dock.Right);header.Children.Add(create);
+            StackPanel dates=new StackPanel {Margin=new Thickness(0,0,12,0)};
+            heading=Label("",23);heading.FontWeight=FontWeights.SemiBold;dates.Children.Add(heading);
+            status=Label("",12,true);status.Margin=new Thickness(0,4,0,0);dates.Children.Add(status);
+            header.Children.Add(dates);DockPanel.SetDock(header,Dock.Top);layout.Children.Add(header);
+            ScrollViewer scroll=new ScrollViewer {VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+            StackPanel body=new StackPanel {Margin=new Thickness(0,0,4,0)};scroll.Content=body;layout.Children.Add(scroll);
+            activeHeading=Label(T("Дела на сегодня","Today's tasks"),13,true);activeHeading.Margin=new Thickness(0,0,0,8);body.Children.Add(activeHeading);
+            active=new StackPanel();body.Children.Add(active);
+            done=new StackPanel();
+            completed=new Expander {Header=T("Выполненные","Completed"),Foreground=PluginTheme.Secondary,
+                Content=done,IsExpanded=false,Margin=new Thickness(0,16,0,0)};
+            AutomationProperties.SetName(completed,T("Выполненные","Completed"));body.Children.Add(completed);
+            window.Closed+=delegate {window=null;active=null;done=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
             Refresh();window.Show();
         }
 
-        private static void Queue(ListBox list,string action)
+        private static bool CanEdit(PluginReminderRow row)
         {
-            ListBoxItem item=list.SelectedItem as ListBoxItem;
-            if(item==null)return;
-            state.Queue(new PluginReminderAction {Action=action,Ids=new[]{(string)item.Tag}});UpdateControls();
+            return row.Schedule!=null || (!row.Projected && row.Repeat=="once");
+        }
+        private static string RepeatLabel(PluginReminderRow row)
+        {
+            switch(row.Repeat)
+            {
+                case "hourly": return T("Каждые N часов","Every N hours");
+                case "daily": return T("Ежедневно","Daily");
+                case "weekly": return T("Еженедельно","Weekly");
+                case "monthly": return T("Ежемесячно","Monthly");
+                case "yearly": return T("Ежегодно","Yearly");
+                case "weekdays": return T("Будни","Weekdays");
+                case "weekends": return T("Выходные","Weekends");
+                case "custom_weekdays": return T("Выбранные дни","Selected weekdays");
+                default: return row.SeriesId!=null?T("Срабатывание серии","Series occurrence"):"";
+            }
+        }
+
+        private static void Queue(PluginReminderRow row,string action)
+        {
+            state.Queue(new PluginReminderAction {Action=action,Ids=new[]{row.Id}});UpdateControls();
+        }
+
+        private static Button RowAction(string glyph,string label,PluginReminderRow row,Action click)
+        {
+            Button button=ActionButton(glyph,label+": "+row.Title);
+            button.Width=36;button.Height=36;button.Padding=new Thickness(0);button.FontSize=17;
+            button.Margin=new Thickness(4,0,0,0);button.Click+=delegate {click();};
+            taskActions.Add(button);return button;
+        }
+
+        private static Border TaskCard(PluginReminderRow row)
+        {
+            Border card=new Border {Background=PluginTheme.Surface,BorderBrush=PluginTheme.BorderColor,BorderThickness=new Thickness(1),
+                CornerRadius=new CornerRadius(10),Padding=new Thickness(11,9,11,9),Margin=new Thickness(0,0,0,7)};
+            AutomationProperties.SetName(card,row.Title);
+            DockPanel line=new DockPanel {LastChildFill=true};card.Child=line;
+            Button toggle=RowAction(row.Completed?"✓":"○",row.Completed?T("Восстановить","Restore"):T("Готово","Complete"),row,
+                delegate {Queue(row,row.Completed?"restore":"complete");});
+            toggle.FontSize=23;toggle.Margin=new Thickness(0,0,10,0);toggle.Foreground=row.Completed?PluginTheme.Green:PluginTheme.Secondary;
+            DockPanel.SetDock(toggle,Dock.Left);line.Children.Add(toggle);
+            StackPanel actions=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+            if(!row.Completed)actions.Children.Add(RowAction("◷",T("Перенести","Move"),row,delegate {OpenEditor(row,true);}));
+            if(CanEdit(row))actions.Children.Add(RowAction("✎",T("Изменить","Edit"),row,delegate {OpenEditor(row,false);}));
+            DockPanel.SetDock(actions,Dock.Right);line.Children.Add(actions);
+            StackPanel details=new StackPanel {VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0)};
+            TextBlock title=Label(row.Title,14,row.Completed);title.FontWeight=FontWeights.SemiBold;
+            if(row.Completed)title.TextDecorations=TextDecorations.Strikethrough;
+            details.Children.Add(title);
+            DateTime due;string clock=DateTime.TryParse(row.DueLocal,CultureInfo.InvariantCulture,DateTimeStyles.None,out due)?due.ToString("HH:mm"):row.DueLocal;
+            string repeat=RepeatLabel(row);
+            TextBlock meta=Label(clock+(repeat.Length==0?"":"   ·   "+repeat),12,true);meta.Margin=new Thickness(0,4,0,0);details.Children.Add(meta);
+            if(!row.Completed && due!=DateTime.MinValue && due<DateTime.Now)meta.Foreground=PluginTheme.Amber;
+            if(CanEdit(row))
+            {
+                details.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e){if(e.ClickCount==2)OpenEditor(row,false);};
+                ContextMenu menu=new ContextMenu();MenuItem item=new MenuItem {Header=T("Изменить","Edit")};
+                item.Click+=delegate {OpenEditor(row,false);};menu.Items.Add(item);menuActions.Add(item);card.ContextMenu=menu;
+            }
+            line.Children.Add(details);return card;
         }
 
         private static void Refresh()
         {
             if(window==null)return;
-            string a=Selected(active),d=Selected(done);active.Items.Clear();done.Items.Clear();
+            if(renderedRevision==state.Revision && renderedDate==state.Date && renderedAvailable==state.Available && active.Children.Count>0)
+            {UpdateControls();return;}
+            renderedRevision=state.Revision;renderedDate=state.Date;renderedAvailable=state.Available;
+            active.Children.Clear();done.Children.Clear();taskActions.Clear();menuActions.Clear();
+            int remaining=0,finished=0;
             foreach(PluginReminderRow row in state.Rows)
             {
-                DateTime due;string time=DateTime.TryParse(row.DueLocal,CultureInfo.InvariantCulture,DateTimeStyles.None,out due)?due.ToString("HH:mm"):row.DueLocal;
-                ListBoxItem item=new ListBoxItem {Content=time+"  "+row.Title,Tag=row.Id};
-                ListBox list=row.Completed?done:active;list.Items.Add(item);
-                if(row.Id==(row.Completed?d:a))list.SelectedItem=item;
+                (row.Completed?done:active).Children.Add(TaskCard(row));
+                if(row.Completed)finished++;else remaining++;
             }
+            if(remaining==0)active.Children.Add(Label(state.Available?T("На сегодня больше нет дел.","No remaining tasks today."):T("Данные пока недоступны.","Data is not available yet."),14,true));
+            if(finished==0)done.Children.Add(Label(T("Пока нет выполненных дел.","No completed tasks yet."),13,true));
+            completed.Header=T("Выполненные","Completed")+" ("+finished+")";
             UpdateControls();
-        }
-
-        private static PluginReminderRow SelectedRow()
-        {
-            string id=Selected(active)??Selected(done);
-            return Array.Find(state.Rows,delegate(PluginReminderRow row){return row.Id==id;});
         }
 
         private static void OpenEditor(PluginReminderRow row,bool moving)
         {
-            if(!state.Ready || (moving && row==null))return;
+            if(!state.Ready || (moving && row==null) || (row!=null && !moving && !CanEdit(row)))return;
             if(editor!=null){editor.Activate();return;}
             editorRevision=state.Revision;
             DateTime initial=DateTime.Now.AddHours(1);
@@ -159,13 +242,18 @@ namespace AppShelf.MyDay
             if(moving)initial=DateTime.Now.AddHours(1);
             bool rename=row!=null && row.Schedule==null && !moving;
             Window form=new Window {Title=moving?T("Перенос дела","Move task"):row==null?T("Новое дело","New task"):T("Редактирование","Edit task"),
-                Width=440,SizeToContent=SizeToContent.Height,MaxHeight=780,Owner=window,WindowStartupLocation=WindowStartupLocation.CenterOwner};
-            editor=form;
-            StackPanel panel=new StackPanel {Margin=new Thickness(18)};form.Content=panel;
+                Width=440,MinWidth=360,SizeToContent=SizeToContent.Height,MaxHeight=Math.Min(780,SystemParameters.WorkArea.Height-48),Owner=window,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+            PluginTheme.Prepare(form);editor=form;
+            StackPanel panel=new StackPanel {Margin=new Thickness(22)};
+            form.Content=new ScrollViewer {Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+            TextBlock caption=Label(form.Title,22);caption.FontWeight=FontWeights.SemiBold;caption.Margin=new Thickness(0,0,0,16);panel.Children.Add(caption);
+            if(moving){TextBlock subject=Label(row.Title,15);subject.Margin=new Thickness(0,0,0,14);panel.Children.Add(subject);}
             TextBox title=new TextBox {Text=row==null?"":row.Title,MaxLength=200,Margin=new Thickness(0,4,0,10)};
             AutomationProperties.SetAutomationId(title,"TaskTitle");
             if(!moving){panel.Children.Add(new TextBlock {Text=T("Название","Title")});panel.Children.Add(title);}
-            DatePicker date=new DatePicker {SelectedDate=initial.Date,Margin=new Thickness(0,4,0,8)};
+            DatePicker date=new DatePicker {SelectedDate=initial.Date,Margin=new Thickness(0,4,0,8),Foreground=Brushes.Black,MinHeight=30};
+            // Keep native calendar popup readable; only the outer editor is themed.
+            date.Resources[typeof(System.Windows.Controls.Primitives.DatePickerTextBox)]=new Style(typeof(System.Windows.Controls.Primitives.DatePickerTextBox));
             AutomationProperties.SetAutomationId(date,"TaskDate");
             TextBox time=new TextBox {Text=initial.ToString("HH:mm"),Margin=new Thickness(0,4,0,8)};
             AutomationProperties.SetAutomationId(time,"TaskTime");
@@ -176,7 +264,7 @@ namespace AppShelf.MyDay
             }
             if(moving)
             {
-                ComboBox quick=new ComboBox {Margin=new Thickness(0,4,0,8)};
+                ComboBox quick=new ComboBox {Margin=new Thickness(0,4,0,8),MinHeight=36};
             AutomationProperties.SetAutomationId(quick,"MovePreset");
                 foreach(string label in new[]{T("Через час","In one hour"),T("Позже сегодня","Later today"),T("Завтра","Tomorrow"),T("Следующий понедельник","Next Monday"),T("Выбрать дату и время","Custom date and time")})quick.Items.Add(label);
                 quick.SelectionChanged+=delegate {
@@ -188,7 +276,7 @@ namespace AppShelf.MyDay
                 };panel.Children.Add(quick);quick.SelectedIndex=0;
             }
             string[] modes={"once","hourly","daily","weekly","monthly","yearly","weekdays","weekends","custom_weekdays"};
-            ComboBox repeat=new ComboBox {Margin=new Thickness(0,4,0,8)};
+            ComboBox repeat=new ComboBox {Margin=new Thickness(0,4,0,8),MinHeight=36};
             AutomationProperties.SetAutomationId(repeat,"RepeatMode");
             foreach(string label in new[]{T("Однократно","Once"),T("Каждые N часов","Every N hours"),T("Ежедневно","Daily"),T("Еженедельно","Weekly"),T("Ежемесячно","Monthly"),T("Ежегодно","Yearly"),T("Будни","Weekdays"),T("Выходные","Weekends"),T("Выбранные дни","Selected weekdays")})repeat.Items.Add(label);
             PluginReminderSchedule original=row==null?null:row.Schedule;
@@ -215,8 +303,10 @@ namespace AppShelf.MyDay
                 Action update=delegate {bool hourly=repeat.SelectedIndex==1;hours.Visibility=hourly?Visibility.Visible:Visibility.Collapsed;quiet.Visibility=hours.Visibility;quietPanel.Visibility=hourly&&quiet.IsChecked==true?Visibility.Visible:Visibility.Collapsed;days.Visibility=repeat.SelectedIndex==8?Visibility.Visible:Visibility.Collapsed;};
                 repeat.SelectionChanged+=delegate {update();};quiet.Checked+=delegate {update();};quiet.Unchecked+=delegate {update();};update();
             }
-            TextBlock error=new TextBlock {Foreground=Brushes.Firebrick,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
-            Button save=new Button {Content=T("Сохранить","Save"),Margin=new Thickness(0,12,0,0),Padding=new Thickness(12,6,12,6)};panel.Children.Add(save);
+            TextBlock error=new TextBlock {Foreground=PluginTheme.Amber,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+            DockPanel footer=new DockPanel {Margin=new Thickness(0,14,0,0)};
+            Button cancel=ActionButton(T("Отмена","Cancel"),T("Отмена","Cancel"));cancel.IsCancel=true;cancel.Click+=delegate {form.Close();};DockPanel.SetDock(cancel,Dock.Right);footer.Children.Add(cancel);
+            Button save=ActionButton(T("Сохранить","Save"),T("Сохранить","Save"),true);save.IsDefault=true;save.Margin=new Thickness(0,0,10,0);footer.Children.Add(save);panel.Children.Add(footer);
             save.Click+=delegate {
                 if(!state.Ready || state.Revision!=editorRevision){error.Text=T("Данные изменились. Закройте окно и повторите.","Data changed. Close and reopen the editor.");return;}
                 DateTime due=DateTime.MinValue;TimeSpan clock;
@@ -246,22 +336,20 @@ namespace AppShelf.MyDay
             form.Closed+=delegate {editor=null;};form.Show();
         }
 
-        private static string Selected(ListBox list)
-        {
-            ListBoxItem item=list.SelectedItem as ListBoxItem;return item==null?null:(string)item.Tag;
-        }
-
         private static void UpdateControls()
         {
             if(window==null)return;
-            status.Text=state.Ready?T("Дела на ","Tasks for ")+state.Date:
-                T("Синхронизация или ожидание ответа AppShelf…","Synchronizing or waiting for AppShelf…");
+            DateTime date;
+            if(!DateTime.TryParseExact(state.Date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out date))date=DateTime.Now.Date;
+            CultureInfo culture=CultureInfo.GetCultureInfo(ru?"ru-RU":"en-US");
+            string day=date.ToString("dddd, d MMMM",culture);heading.Text=Char.ToUpper(day[0],culture)+day.Substring(1);
+            int count=Array.FindAll(state.Rows,delegate(PluginReminderRow row){return !row.Completed;}).Length;
+            status.Text=state.Ready?T("Осталось дел: ","Remaining tasks: ")+count:
+                T("Синхронизация с AppShelf…","Synchronizing with AppShelf…");
             if(state.Status!=null && state.Status!="ok")status.Text+=T(" · Операция отклонена: "," · Operation rejected: ")+state.Status;
-            complete.IsEnabled=state.Ready && Selected(active)!=null;
-            restore.IsEnabled=state.Ready && Selected(done)!=null;
-            PluginReminderRow row=SelectedRow();
-            create.IsEnabled=state.Ready;edit.IsEnabled=state.Ready && row!=null && (row.Schedule!=null || !row.Projected && row.Repeat=="once");
-            move.IsEnabled=state.Ready && row!=null && !row.Completed;
+            create.IsEnabled=state.Ready;
+            foreach(Button button in taskActions)button.IsEnabled=state.Ready;
+            foreach(MenuItem item in menuActions)item.IsEnabled=state.Ready;
         }
     }
 }

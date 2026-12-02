@@ -10,7 +10,8 @@ $stage=Join-Path ([IO.Path]::GetTempPath()) ('MyDay-'+[Guid]::NewGuid().ToString
 try {
     [void][IO.Directory]::CreateDirectory((Join-Path $stage 'bin'))
     $exe=Join-Path $stage 'bin\MyDayPlugin.exe'
-    & $csc /nologo /noconfig /nostdlib+ /codepage:65001 /target:winexe /platform:anycpu /optimize+ /warnaserror+ "/out:$exe" "/reference:$refs\mscorlib.dll" "/reference:$refs\System.dll" "/reference:$refs\System.Core.dll" "/reference:$refs\System.Xml.dll" "/reference:$refs\System.Runtime.Serialization.dll" "/reference:$refs\WindowsBase.dll" "/reference:$refs\PresentationCore.dll" "/reference:$refs\PresentationFramework.dll" "/reference:$refs\System.Xaml.dll" (Join-Path $root 'PluginProtocol.cs') (Join-Path $root 'DayState.cs') (Join-Path $root 'MyDayPlugin.cs')
+    $icon=Join-Path $root "Assets\MyDayPlugin.ico"
+    & $csc /nologo /noconfig /nostdlib+ /codepage:65001 /target:winexe /platform:anycpu /optimize+ /warnaserror+ "/out:$exe" "/win32icon:$icon" "/resource:$icon,AppShelf.MyDay.Icon.ico" "/reference:$refs\mscorlib.dll" "/reference:$refs\System.dll" "/reference:$refs\System.Core.dll" "/reference:$refs\System.Xml.dll" "/reference:$refs\System.Runtime.Serialization.dll" "/reference:$refs\WindowsBase.dll" "/reference:$refs\PresentationCore.dll" "/reference:$refs\PresentationFramework.dll" "/reference:$refs\System.Xaml.dll" (Join-Path $root 'PluginProtocol.cs') (Join-Path $root 'DayState.cs') (Join-Path $root 'MyDayPlugin.cs') (Join-Path $root 'PluginTheme.cs')
     if($LASTEXITCODE -ne 0){throw 'Compilation failed'}
     if((Get-Item $exe).VersionInfo.FileVersion -ne ($manifest.version+'.0')){throw 'Version mismatch'}
     $assembly=[Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes($exe))

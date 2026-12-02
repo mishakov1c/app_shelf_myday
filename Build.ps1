@@ -19,13 +19,28 @@ try {
     Copy-Item (Join-Path $root 'plugin.json') $stage
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'bin')
     Copy-Item (Join-Path $root 'NOTICE.md') (Join-Path $stage 'bin')
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $out=Join-Path $root 'dist'
     [void][IO.Directory]::CreateDirectory($out)
     $package=Join-Path $out ('MyDayPlugin-'+$manifest.version+'.asplugin')
     $temp=$package+'.'+[Guid]::NewGuid().ToString('N')+'.tmp'
     try {
-        [IO.Compression.ZipFile]::CreateFromDirectory($stage,$temp)
+        $archive=[IO.Compression.ZipFile]::Open($temp,[IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach($name in @('plugin.json','bin/MyDayPlugin.exe','bin/LICENSE','bin/NOTICE.md')){
+                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,(Join-Path $stage $name),$name)
+            }
+        } finally {$archive.Dispose()}
+        $check=[IO.Compression.ZipFile]::OpenRead($temp)
+        try {
+            $expected=@('plugin.json','bin/MyDayPlugin.exe','bin/LICENSE','bin/NOTICE.md')
+            if($check.Entries.Count -ne $expected.Count){throw 'Unexpected package file count'}
+            foreach($entry in $check.Entries){
+                if($expected -cnotcontains $entry.FullName){throw "Noncanonical package path: $($entry.FullName)"}
+                if($entry.Length -le 0){throw "Empty package file: $($entry.FullName)"}
+            }
+        } finally {$check.Dispose()}
         if([IO.File]::Exists($package)){[IO.File]::Replace($temp,$package,$temp+'.bak');[IO.File]::Delete($temp+'.bak')}
         else{[IO.File]::Move($temp,$package)}
     } finally {if(Test-Path $temp){Remove-Item $temp -Force}}

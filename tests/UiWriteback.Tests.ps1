@@ -16,12 +16,19 @@ $scenario=@'
         foreach(string key in new[]{"later","tomorrow","monday","custom","stale"})
             seed.Reminders.Add(new ReminderItem{Id="ui-"+key,Title="Preset "+key,Repeat="once",Active=true,DueLocal=ReminderStore.ToValue(day.AddHours(23).AddMinutes(59))});
         seed.Reminders.Add(new ReminderItem{Id="ui-series",Title="Recurring task",Repeat="hourly",RepeatHours=2,Active=true,DueLocal=ReminderStore.ToValue(day.AddHours(23).AddMinutes(50))});
+        seed.HistoryStartedLocal=ReminderStore.ToValue(day.AddDays(-10));
+        seed.Reminders.Add(new ReminderItem{Id="history-completed",Title="Historical task",Repeat="once",Active=false,TaskCompleted=true,
+            DueLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(12)),CompletedLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(13))});
         ReminderStore.Save(seed);
+        IReminderStore oldBackend=ReminderStore.SelectBackend(SqliteProfileReminderStore.ForStartup(ConfigStore.DirectoryPath));
         MainWindow w=Open();
         try
         {
             MethodInfo capture=typeof(MainWindow).GetMethod("CreatePluginReminderSnapshot",Private);
             MethodInfo apply=typeof(MainWindow).GetMethod("ApplyPluginReminderAction",Private);
+            MethodInfo historyMethod=typeof(MainWindow).GetMethod("CreatePluginHistoryResult",Private);
+            MethodInfo reconcile=typeof(MainWindow).GetMethod("ReconcileReminderHistory",Private);
+            Assert((bool)reconcile.Invoke(w,new object[]{DateTime.Now}),"SQLite history reconciliation");
             PluginPackageStore store=new PluginPackageStore(ConfigStore.DirectoryPath);
             string id="appshelf.myday";
             store.Install(Environment.GetEnvironmentVariable("MYDAY_TEST_PACKAGE"),delegate{return true;});
@@ -35,16 +42,31 @@ $scenario=@'
                         return (PluginReminderResult)w.Dispatcher.Invoke(new Func<PluginReminderResult>(
                             delegate{return (PluginReminderResult)apply.Invoke(w,new object[]{request});}));
                     };
+                int historyQueries=0;
+                Func<PluginHistoryQuery,System.Threading.CancellationToken,PluginHistoryResult> historical=
+                    delegate(PluginHistoryQuery query,System.Threading.CancellationToken cancel) {
+                        return (PluginHistoryResult)w.Dispatcher.Invoke(new Func<PluginHistoryResult>(delegate{
+                            historyQueries++;
+                            return (PluginHistoryResult)historyMethod.Invoke(w,new object[]{query,DateTime.Now});
+                        }));
+                    };
                 Action sync=delegate {
                     PluginReminderSnapshot snapshot=(PluginReminderSnapshot)capture.Invoke(w,new object[]{DateTime.Now});
-                    Wait(runtime.SyncReminderReadersAsync(snapshot,handler));
+                    Wait(runtime.SyncReminderReadersAsync(snapshot,handler,historical));
                     Assert(runtime.State(id).Status=="running","MyDay runtime failure");
                 };
                 sync();
-                Wait(runtime.InvokeAsync(id,"0.1.5","open"));
+                Wait(runtime.InvokeAsync(id,"0.2.0","open"));
                 System.Windows.Automation.AutomationElement desktop=System.Windows.Automation.AutomationElement.RootElement;
                 System.Windows.Automation.AutomationElement form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing");
+                Assert(historyQueries==0,"History queried without user opening statistics");
+                Click(form,"Statistics");sync();
+                Assert(historyQueries==1,"Historical request did not reach active SQLite host");
+                Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed: 1; Skipped: 0",System.Windows.Automation.TreeScope.Descendants)!=null,
+                    "Actual SQLite history result not displayed");
+                Click(form,"Today");sync();
+                Assert(historyQueries==1,"History polling continued on Today tab");
                 ClickTask(form,"Initial task","Complete");
                 sync();sync();
                 Assert(ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI complete did not persist");
@@ -153,7 +175,7 @@ $scenario=@'
                 Assert(!runtime.HasReminderReaders(),"Reader still enabled");
             }
         }
-        finally {w.Close();}
+        finally {w.Close();ReminderStore.SelectBackend(oldBackend);}
         Console.WriteLine("PASS: real MyDay WPF writeback scenarios through native IPC and persisted host reminder store");
     }
     private static void Wait(System.Threading.Tasks.Task task)
@@ -258,5 +280,5 @@ $fixture=$fixture.Replace($marker,$scenario+$marker)
 $fixture=$fixture.Replace("'WPF\PresentationCore.dll','WPF\PresentationFramework.dll'","'WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationClient.dll','WPF\UIAutomationTypes.dll'")
 $fixture=$fixture.Replace(".GetMethod('Run').Invoke(", ".GetMethod('MyDayWriteback').Invoke(")
 $env:MYDAY_TEST_HOST=[IO.Path]::GetFullPath($HostSourceDirectory)
-$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.1.5.asplugin'
+$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.2.0.asplugin'
 try { & ([scriptblock]::Create($fixture)) } finally { Remove-Item Env:MYDAY_TEST_HOST,Env:MYDAY_TEST_PACKAGE -ErrorAction SilentlyContinue }

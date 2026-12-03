@@ -14,18 +14,21 @@ using AppShelf;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("MyDayPlugin")]
-[assembly: AssemblyVersion("0.1.5.0")]
-[assembly: AssemblyFileVersion("0.1.5.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 
 namespace AppShelf.MyDay
 {
     internal static class MyDayPlugin
     {
         private const string Id = "appshelf.myday";
-        private const string Version = "0.1.5";
+        private const string Version = "0.2.0";
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
         private static readonly HistoryState history = new HistoryState();
+        private static StackPanel historyLayout;
+        private static TextBlock historyStatus;
+        private static bool showingHistory;
         private static Window window;
         private static StackPanel active, done, skipped;
         private static TextBlock status, heading, activeHeading;
@@ -98,7 +101,7 @@ namespace AppShelf.MyDay
                     if(published) Refresh();else UpdateControls();break;
                 case "pollReminderActions": reply.ReminderAction=state.Poll(request.ReminderRevision,request.ReminderResult);UpdateControls();break;
                 case "pollReminderHistory": reply.HistoryQuery=history.Pending;break;
-                case "deliverReminderHistory": history.Accept(request.HistoryResult);break;
+                case "deliverReminderHistory": history.Accept(request.HistoryResult);RenderHistoryStatus();break;
                 default:throw new InvalidOperationException();
             }
         }
@@ -130,7 +133,23 @@ namespace AppShelf.MyDay
             window=new Window {Title=T("Мой день","My Day"),Width=560,Height=620,MinWidth=380,MinHeight=320,
                 WindowStartupLocation=WindowStartupLocation.CenterScreen};
             PluginTheme.Prepare(window);
-            DockPanel layout=new DockPanel {Margin=new Thickness(22,20,22,16)};window.Content=layout;
+            DockPanel outer=new DockPanel {Margin=new Thickness(22,20,22,16)};window.Content=outer;
+            StackPanel navigation=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,12)};
+            Button todayButton=ActionButton(T("Сегодня","Today"),T("Сегодня","Today"));
+            Button statisticsButton=ActionButton(T("Статистика","Statistics"),T("Статистика","Statistics"));
+            todayButton.Margin=new Thickness(0,0,8,0);navigation.Children.Add(todayButton);navigation.Children.Add(statisticsButton);
+            DockPanel.SetDock(navigation,Dock.Top);outer.Children.Add(navigation);
+            Grid views=new Grid();outer.Children.Add(views);
+            DockPanel layout=new DockPanel();views.Children.Add(layout);
+            historyLayout=new StackPanel {Visibility=Visibility.Collapsed};
+            historyStatus=Label("",14);historyStatus.TextWrapping=TextWrapping.Wrap;historyLayout.Children.Add(historyStatus);
+            views.Children.Add(historyLayout);showingHistory=false;
+            todayButton.Click+=delegate {showingHistory=false;layout.Visibility=Visibility.Visible;historyLayout.Visibility=Visibility.Collapsed;};
+            statisticsButton.Click+=delegate {
+                showingHistory=true;layout.Visibility=Visibility.Collapsed;historyLayout.Visibility=Visibility.Visible;
+                if(history.Pending==null){DateTime today=DateTime.Now.Date;history.Begin(today.AddDays(-6),today.AddDays(1));}
+                RenderHistoryStatus();
+            };
             DockPanel header=new DockPanel {Margin=new Thickness(0,0,0,18)};
             create=ActionButton(T("+ Добавить","+ Add"),T("Добавить","Add"),true);
             create.VerticalAlignment=VerticalAlignment.Center;create.Click+=delegate {OpenEditor(null,false);};
@@ -151,8 +170,17 @@ namespace AppShelf.MyDay
             skippedSection=new Expander {Header=T("Пропущенные","Skipped"),Foreground=PluginTheme.Secondary,
                 Content=skipped,IsExpanded=false,Margin=new Thickness(0,16,0,0)};
             AutomationProperties.SetName(skippedSection,T("Пропущенные","Skipped"));body.Children.Add(skippedSection);
-            window.Closed+=delegate {window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
+            window.Closed+=delegate {showingHistory=false;historyLayout=null;historyStatus=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
             Refresh();window.Show();
+        }
+
+        private static void RenderHistoryStatus()
+        {
+            if(window==null||!showingHistory||historyStatus==null)return;
+            if(history.Pending!=null){historyStatus.Text=T("Загрузка статистики…","Loading statistics…");return;}
+            if(history.Result==null){historyStatus.Text=T("История недоступна. Откройте вкладку повторно.","History unavailable. Reopen the tab.");return;}
+            historyStatus.Text=T("Выполнено: ","Completed: ")+history.Result.Completed+
+                T("; Пропущено: ","; Skipped: ")+history.Result.Skipped;
         }
 
         private static bool CanEdit(PluginReminderRow row)

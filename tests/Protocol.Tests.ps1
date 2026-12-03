@@ -6,9 +6,9 @@ $p=$null
 $originalEncoding=[Console]::InputEncoding
 [Console]::InputEncoding=New-Object System.Text.UTF8Encoding($false)
 try {
-    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'dist\MyDayPlugin-0.1.5.asplugin'),$stage)
+    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'dist\MyDayPlugin-0.2.0.asplugin'),$stage)
     $manifest=Get-Content (Join-Path $stage 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    if($manifest.id -ne 'appshelf.myday' -or $manifest.apiVersion -ne 1 -or $manifest.capabilities -notcontains 'reminders.read' -or $manifest.capabilities -notcontains 'reminders.write'){throw 'Manifest mismatch'}
+    if($manifest.id -ne 'appshelf.myday' -or $manifest.apiVersion -ne 1 -or $manifest.capabilities -notcontains 'reminders.read' -or $manifest.capabilities -notcontains 'reminders.write' -or $manifest.capabilities -notcontains 'reminders.history'){throw 'Manifest mismatch'}
     $p=New-Object System.Diagnostics.Process
     $p.StartInfo.FileName=Join-Path $stage 'bin\MyDayPlugin.exe'
     $p.StartInfo.UseShellExecute=$false
@@ -46,7 +46,7 @@ try {
         Assert ($reply.id -eq $script:requestId -and $reply.apiVersion -eq 1) 'Response correlation failed'
         return $reply
     }
-    $hello=Exchange 'hello' @{pluginId='appshelf.myday';pluginVersion='0.1.5';locale='en-US';dataDirectory=$stage}
+    $hello=Exchange 'hello' @{pluginId='appshelf.myday';pluginVersion='0.2.0';locale='en-US';dataDirectory=$stage}
     Assert ($hello.ok -and $hello.commands[0].label -eq 'My Day') 'English handshake'
     Assert ((Exchange 'startBackground' @{}).ok) 'Background'
     $day=[DateTime]::Now.ToString('yyyy-MM-dd')
@@ -57,6 +57,7 @@ try {
     Assert ($last.ok -and $last.reminderRevision -eq 'r1') 'Final page'
     $widget=Exchange 'getWidgets' @{}
     Assert ($widget.ok -and $widget.widgets[0].kind -eq 'indicator' -and $widget.widgets[0].elements[0].label -eq 'Tasks: 17' -and $widget.widgets[0].elements[1].commandId -eq 'open') 'Indicator snapshot'
+    Assert ((Exchange 'pollReminderHistory' @{}).ok -and $null -eq (Exchange 'pollReminderHistory' @{}).historyQuery) 'No history without user request'
     $poll=Exchange 'pollReminderActions' @{reminderRevision='r1'}
     Assert ($poll.ok -and $null -eq $poll.reminderAction) 'Unexpected action'
     $skippedRow=@{id='skip';title='Skipped';dueLocal=$day+'T12:00:00';repeat='once';completed=$false;scheduled=$false;skipped=$true}

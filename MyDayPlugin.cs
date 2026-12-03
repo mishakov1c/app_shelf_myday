@@ -14,15 +14,15 @@ using AppShelf;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("MyDayPlugin")]
-[assembly: AssemblyVersion("0.1.4.0")]
-[assembly: AssemblyFileVersion("0.1.4.0")]
+[assembly: AssemblyVersion("0.1.5.0")]
+[assembly: AssemblyFileVersion("0.1.5.0")]
 
 namespace AppShelf.MyDay
 {
     internal static class MyDayPlugin
     {
         private const string Id = "appshelf.myday";
-        private const string Version = "0.1.4";
+        private const string Version = "0.1.5";
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
         private static Window window;

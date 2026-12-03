@@ -29,6 +29,10 @@ namespace AppShelf.MyDay
         private static StackPanel historyLayout;
         private static TextBlock historyStatus;
         private static bool showingHistory;
+        private static readonly StatisticsPeriod period = new StatisticsPeriod(DateTime.Today);
+        private static StackPanel statisticsBody;
+        private static TextBlock periodLabel;
+        private static Button weekButton,monthButton,quarterButton,previousPeriod,nextPeriod,refreshPeriod;
         private static Window window;
         private static StackPanel active, done, skipped;
         private static TextBlock status, heading, activeHeading;
@@ -142,13 +146,16 @@ namespace AppShelf.MyDay
             Grid views=new Grid();outer.Children.Add(views);
             DockPanel layout=new DockPanel();views.Children.Add(layout);
             historyLayout=new StackPanel {Visibility=Visibility.Collapsed};
-            historyStatus=Label("",14);historyStatus.TextWrapping=TextWrapping.Wrap;historyLayout.Children.Add(historyStatus);
-            views.Children.Add(historyLayout);showingHistory=false;
-            todayButton.Click+=delegate {showingHistory=false;layout.Visibility=Visibility.Visible;historyLayout.Visibility=Visibility.Collapsed;};
+            BuildStatistics(historyLayout);
+            ScrollViewer historyScroll=new ScrollViewer {Content=historyLayout,
+                VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
+                Visibility=Visibility.Collapsed};
+            historyLayout.Visibility=Visibility.Visible;
+            views.Children.Add(historyScroll);showingHistory=false;
+            todayButton.Click+=delegate {showingHistory=false;layout.Visibility=Visibility.Visible;historyScroll.Visibility=Visibility.Collapsed;};
             statisticsButton.Click+=delegate {
-                showingHistory=true;layout.Visibility=Visibility.Collapsed;historyLayout.Visibility=Visibility.Visible;
-                if(history.Pending==null){DateTime today=DateTime.Now.Date;history.Begin(today.AddDays(-6),today.AddDays(1));}
-                RenderHistoryStatus();
+                showingHistory=true;layout.Visibility=Visibility.Collapsed;historyScroll.Visibility=Visibility.Visible;
+                RequestStatistics();
             };
             DockPanel header=new DockPanel {Margin=new Thickness(0,0,0,18)};
             create=ActionButton(T("+ Добавить","+ Add"),T("Добавить","Add"),true);
@@ -170,17 +177,132 @@ namespace AppShelf.MyDay
             skippedSection=new Expander {Header=T("Пропущенные","Skipped"),Foreground=PluginTheme.Secondary,
                 Content=skipped,IsExpanded=false,Margin=new Thickness(0,16,0,0)};
             AutomationProperties.SetName(skippedSection,T("Пропущенные","Skipped"));body.Children.Add(skippedSection);
-            window.Closed+=delegate {showingHistory=false;historyLayout=null;historyStatus=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
+            window.Closed+=delegate {showingHistory=false;historyLayout=null;historyStatus=null;statisticsBody=null;periodLabel=null;weekButton=null;monthButton=null;quarterButton=null;previousPeriod=null;nextPeriod=null;refreshPeriod=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
             Refresh();window.Show();
+        }
+
+        private static void BuildStatistics(StackPanel panel)
+        {
+            WrapPanel modes=new WrapPanel {Margin=new Thickness(0,0,0,8)};
+            weekButton=ActionButton(T("Неделя","Week"),T("Неделя","Week"));
+            monthButton=ActionButton(T("Месяц","Month"),T("Месяц","Month"));
+            quarterButton=ActionButton(T("3 месяца","3 months"),T("3 месяца","3 months"));
+            Button[] buttons={weekButton,monthButton,quarterButton};
+            for(int i=0;i<buttons.Length;i++){
+                int mode=i;Button b=buttons[i];b.Margin=new Thickness(0,0,6,4);
+                b.Click+=delegate {if(history.Pending==null){period.Select(mode,DateTime.Today);RequestStatistics();}};
+                modes.Children.Add(b);
+            }
+            panel.Children.Add(modes);
+            WrapPanel navigation=new WrapPanel {Margin=new Thickness(0,0,0,8)};
+            previousPeriod=ActionButton("‹",T("Предыдущий период","Previous period"));
+            nextPeriod=ActionButton("›",T("Следующий период","Next period"));
+            refreshPeriod=ActionButton(T("Обновить","Refresh"),T("Обновить статистику","Refresh statistics"));
+            periodLabel=Label("",13);periodLabel.VerticalAlignment=VerticalAlignment.Center;
+            foreach(Button b in new[]{previousPeriod,nextPeriod,refreshPeriod})b.Margin=new Thickness(0,0,6,4);
+            periodLabel.Margin=new Thickness(4,0,10,4);
+            navigation.Children.Add(previousPeriod);navigation.Children.Add(periodLabel);navigation.Children.Add(nextPeriod);navigation.Children.Add(refreshPeriod);
+            previousPeriod.Click+=delegate {if(history.Pending==null){period.Move(-1,DateTime.Today);RequestStatistics();}};
+            nextPeriod.Click+=delegate {if(history.Pending==null){period.Move(1,DateTime.Today);RequestStatistics();}};
+            refreshPeriod.Click+=delegate {RequestStatistics();};
+            panel.Children.Add(navigation);
+            historyStatus=Label("",13,true);historyStatus.Margin=new Thickness(0,0,0,10);panel.Children.Add(historyStatus);
+            statisticsBody=new StackPanel();panel.Children.Add(statisticsBody);
+        }
+
+        private static void RequestStatistics()
+        {
+            if(history.Pending==null)history.Begin(period.From,period.Until);
+            RenderHistoryStatus();
+        }
+
+        private static Border StatCard(string caption,string value,Brush color)
+        {
+            StackPanel box=new StackPanel();
+            box.Children.Add(Label(caption,12,true));
+            TextBlock figure=Label(value,22);figure.Foreground=color;figure.FontWeight=FontWeights.SemiBold;
+            box.Children.Add(figure);
+            return new Border {Background=PluginTheme.Surface,BorderBrush=PluginTheme.BorderColor,BorderThickness=new Thickness(1),
+                CornerRadius=new CornerRadius(8),Padding=new Thickness(12),Margin=new Thickness(0,0,6,6),Child=box};
+        }
+
+        private static Grid CompletionBar(long done,long skipped,double height)
+        {
+            Grid bar=new Grid{Height=height,Background=PluginTheme.SurfaceRaised,ClipToBounds=true};
+            if(done+skipped==0)return bar;
+            bar.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength((double)done,GridUnitType.Star)});
+            bar.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength((double)skipped,GridUnitType.Star)});
+            Border good=new Border {Background=PluginTheme.Green};Border missed=new Border {Background=PluginTheme.Amber};
+            bar.Children.Add(good);Grid.SetColumn(missed,1);bar.Children.Add(missed);return bar;
         }
 
         private static void RenderHistoryStatus()
         {
             if(window==null||!showingHistory||historyStatus==null)return;
-            if(history.Pending!=null){historyStatus.Text=T("Загрузка статистики…","Loading statistics…");return;}
-            if(history.Result==null){historyStatus.Text=T("История недоступна. Откройте вкладку повторно.","History unavailable. Reopen the tab.");return;}
-            historyStatus.Text=T("Выполнено: ","Completed: ")+history.Result.Completed+
-                T("; Пропущено: ","; Skipped: ")+history.Result.Skipped;
+            bool ready=history.Pending==null;
+            CultureInfo culture=CultureInfo.GetCultureInfo(ru?"ru-RU":"en-US");
+            periodLabel.Text=period.Label(culture);
+            Button[] modes={weekButton,monthButton,quarterButton};
+            for(int i=0;i<modes.Length;i++){
+                modes[i].IsEnabled=ready;
+                modes[i].Background=period.Mode==i?PluginTheme.SurfaceHover:PluginTheme.SurfaceRaised;
+                modes[i].BorderBrush=period.Mode==i?PluginTheme.Accent:PluginTheme.BorderColor;
+            }
+            previousPeriod.IsEnabled=refreshPeriod.IsEnabled=ready;
+            nextPeriod.IsEnabled=ready&&period.CanMoveNext(DateTime.Today);
+            statisticsBody.Children.Clear();
+            if(!ready){historyStatus.Text=T("Загрузка статистики…","Loading statistics…");return;}
+            PluginHistoryResult result=history.Result;
+            if(result==null){historyStatus.Text=history.Status=="stale"?T("История изменилась. Обновите статистику.","History changed. Refresh statistics."):
+                T("История недоступна. Обновите статистику.","History unavailable. Refresh statistics.");return;}
+            historyStatus.Text=T("Выполнено: ","Completed: ")+result.Completed+T("; Пропущено: ","; Skipped: ")+result.Skipped;
+            double? percentage=HistoryState.Percentage(result.Completed,result.Skipped);
+            var cards=new System.Windows.Controls.Primitives.UniformGrid {Columns=2};
+            cards.Children.Add(StatCard(T("Всего учтено","Total recorded"),(result.Completed+result.Skipped).ToString("N0",culture),PluginTheme.Foreground));
+            cards.Children.Add(StatCard(T("Выполнение","Completion"),percentage.HasValue?percentage.Value.ToString("0.#",culture)+"%":"—",PluginTheme.Accent));
+            cards.Children.Add(StatCard(T("Выполнено","Completed"),result.Completed.ToString("N0",culture),PluginTheme.Green));
+            cards.Children.Add(StatCard(T("Пропущено","Skipped"),result.Skipped.ToString("N0",culture),PluginTheme.Amber));
+            statisticsBody.Children.Add(cards);
+            Grid bar=CompletionBar(result.Completed,result.Skipped,10);bar.Margin=new Thickness(0,4,6,10);statisticsBody.Children.Add(bar);
+            bool incomplete=false;
+            for(DateTime day=period.From;day<period.Until&&day<=DateTime.Today;day=day.AddDays(1))
+                if(!HistoryState.Covered(result,day)){incomplete=true;break;}
+            if(incomplete){
+                TextBlock warning=Label(T("Учёт неполный: показаны только известные завершённые дела. Сегодняшний день ещё не закрыт.",
+                    "Coverage is incomplete: known closed tasks only. Today is not yet closed."),12,true);
+                warning.TextWrapping=TextWrapping.Wrap;warning.Margin=new Thickness(0,0,0,12);statisticsBody.Children.Add(warning);
+            }
+            TextBlock heading=Label(T("По дням","By day"),16);heading.FontWeight=FontWeights.SemiBold;statisticsBody.Children.Add(heading);
+            statisticsBody.Children.Add(Label(T("Зелёный — выполнено · янтарный — пропущено · серый — неполный учёт",
+                "Green — completed · amber — skipped · grey — incomplete coverage"),11,true));
+            var days=new Dictionary<string,PluginHistoryCount>(StringComparer.Ordinal);
+            long max=1;
+            foreach(var item in result.Days){days.Add(item.Key,item);max=Math.Max(max,item.Completed+item.Skipped);}
+            StackPanel columns=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,0,6)};
+            for(DateTime day=period.From;day<period.Until;day=day.AddDays(1)){
+                PluginHistoryCount count;days.TryGetValue(day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),out count);
+                long done=count==null?0:count.Completed,skipped=count==null?0:count.Skipped;
+                bool future=day>DateTime.Today,covered=HistoryState.Covered(result,day);
+                string note=future?T("Будущий день","Future day"):covered?(done+skipped==0?T("Нет дел","No tasks"):""):T("Неполный учёт","Incomplete coverage");
+                string tip=day.ToString("dd MMM yyyy",culture)+"\n"+T("Выполнено: ","Completed: ")+done+
+                    T("; Пропущено: ","; Skipped: ")+skipped+(note.Length==0?"":"\n"+note);
+                StackPanel column=new StackPanel {Width=32,Margin=new Thickness(0,0,4,0),ToolTip=tip};
+                AutomationProperties.SetName(column,tip);
+                Grid plot=new Grid {Height=94,Background=future?Brushes.Transparent:PluginTheme.Surface};
+                if(done+skipped>0){
+                    Grid stacked=new Grid {Height=Math.Max(3,88.0*(done+skipped)/max),VerticalAlignment=VerticalAlignment.Bottom};
+                    stacked.RowDefinitions.Add(new RowDefinition {Height=new GridLength((double)done,GridUnitType.Star)});
+                    stacked.RowDefinitions.Add(new RowDefinition {Height=new GridLength((double)skipped,GridUnitType.Star)});
+                    Border completedBar=new Border {Background=PluginTheme.Green};
+                    Border skippedBar=new Border {Background=PluginTheme.Amber};
+                    stacked.Children.Add(completedBar);Grid.SetRow(skippedBar,1);stacked.Children.Add(skippedBar);plot.Children.Add(stacked);
+                }
+                if(!covered&&!future)plot.Children.Add(new Border {Height=3,Background=PluginTheme.Secondary,VerticalAlignment=VerticalAlignment.Top});
+                column.Children.Add(plot);TextBlock label=Label(day.Day.ToString(culture),11,true);label.HorizontalAlignment=HorizontalAlignment.Center;column.Children.Add(label);
+                columns.Children.Add(column);
+            }
+            statisticsBody.Children.Add(new ScrollViewer {Content=columns,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});
         }
 
         private static bool CanEdit(PluginReminderRow row)

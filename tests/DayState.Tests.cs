@@ -62,6 +62,17 @@ internal static class DayStateTests
         Assert(!h.Accept(new PluginHistoryResult{Sequence=h.Pending.Sequence,Status="stale"})&&h.Result==null&&h.Status=="stale","stale result clears history");
         Assert(!h.Begin(day,day.AddDays(367)),"bounded history period");
         Console.WriteLine("PASS: history request correlation, coverage, totals, paging and stale result");
+        var period=new StatisticsPeriod(new DateTime(2026,12,3));
+        Assert(period.From==new DateTime(2026,11,27)&&period.Until==new DateTime(2026,12,4),"seven day window");
+        period.Move(-1,new DateTime(2026,12,3));
+        Assert(period.From==new DateTime(2026,11,20)&&period.CanMoveNext(new DateTime(2026,12,3)),"previous week");
+        period.Move(1,new DateTime(2026,12,3));
+        Assert(!period.CanMoveNext(new DateTime(2026,12,3)),"current period boundary");
+        period.Select(1,new DateTime(2024,2,29));
+        Assert(period.From==new DateTime(2024,2,1)&&period.Until==new DateTime(2024,3,1),"calendar leap month");
+        period.Select(2,new DateTime(2026,1,5));
+        Assert(period.From==new DateTime(2025,11,1)&&period.Until==new DateTime(2026,2,1),"three calendar months across year");
+        Console.WriteLine("PASS: statistics periods, navigation and leap month");
         return 0;
     }
 }

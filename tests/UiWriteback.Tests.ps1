@@ -65,8 +65,18 @@ $scenario=@'
                 Assert(historyQueries==1,"Historical request did not reach active SQLite host");
                 Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed: 1; Skipped: 0",System.Windows.Automation.TreeScope.Descendants)!=null,
                     "Actual SQLite history result not displayed");
+                Click(form,"Month");sync();
+                Assert(historyQueries==2,"Month statistics did not request data");
+                Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"By day",System.Windows.Automation.TreeScope.Descendants)!=null,
+                    "Daily chart missing");
+                Click(form,"3 months");sync();
+                Assert(historyQueries==3,"Three-month statistics did not request data");
+                Click(form,"Previous period");sync();
+                Assert(historyQueries==4,"Previous period did not request data");
+                Click(form,"Next period");sync();
+                Assert(historyQueries==5,"Next period did not request data");
                 Click(form,"Today");sync();
-                Assert(historyQueries==1,"History polling continued on Today tab");
+                Assert(historyQueries==5,"History polling continued on Today tab");
                 ClickTask(form,"Initial task","Complete");
                 sync();sync();
                 Assert(ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI complete did not persist");

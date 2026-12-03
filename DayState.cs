@@ -79,6 +79,35 @@ namespace AppShelf.MyDay
         }
     }
 
+    internal sealed class StatisticsPeriod
+    {
+        internal int Mode { get; private set; } // 0: seven days; 1: calendar month; 2: three calendar months
+        internal DateTime Anchor { get; private set; }
+        internal DateTime From { get { return Mode==0?Anchor.AddDays(-6):new DateTime(Anchor.Year,Anchor.Month,1).AddMonths(Mode==2?-2:0); } }
+        internal DateTime Until { get { return Mode==0?Anchor.AddDays(1):new DateTime(Anchor.Year,Anchor.Month,1).AddMonths(1); } }
+        internal StatisticsPeriod(DateTime today) { Anchor=today.Date; }
+        internal void Select(int mode,DateTime today)
+        {
+            if(mode<0||mode>2)throw new ArgumentOutOfRangeException("mode");
+            Mode=mode; Anchor=today.Date;
+        }
+        internal bool CanMoveNext(DateTime today)
+        {
+            return Mode==0?Anchor<today.Date: new DateTime(Anchor.Year,Anchor.Month,1)<new DateTime(today.Year,today.Month,1);
+        }
+        internal void Move(int direction,DateTime today)
+        {
+            if(direction!=-1&&direction!=1)throw new ArgumentOutOfRangeException("direction");
+            if(direction>0&&!CanMoveNext(today))return;
+            DateTime next=Mode==0?Anchor.AddDays(direction*7):Anchor.AddMonths(direction*(Mode==2?3:1));
+            Anchor=next>today.Date?today.Date:next;
+        }
+        internal string Label(CultureInfo culture)
+        {
+            return From.ToString("dd MMM yyyy",culture)+" — "+Until.AddDays(-1).ToString("dd MMM yyyy",culture);
+        }
+    }
+
     // One explicit request at a time. Never merge pages from different revisions.
     // Overview, calendar and day-detail views can use separate instances later.
     internal sealed class HistoryState

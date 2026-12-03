@@ -130,6 +130,17 @@ namespace AppShelf.MyDay
         }
     }
 
+    internal static class SeriesStatistics
+    {
+        // Names are presentation only; IDs remain the grouping key.
+        internal static void RememberNames(Dictionary<string,string> names,PluginHistoryResult page)
+        {
+            if(page==null||page.Rows==null)return;
+            foreach(var row in page.Rows)
+                if(row.SeriesId!=null&&!names.ContainsKey(row.SeriesId))names.Add(row.SeriesId,row.Title);
+        }
+    }
+
     // One explicit request at a time. Never merge pages from different revisions.
     // Overview, calendar and day-detail views can use separate instances later.
     internal sealed class HistoryState

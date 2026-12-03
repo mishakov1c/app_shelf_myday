@@ -27,10 +27,19 @@ namespace AppShelf.MyDay
         private static readonly DayState state = new DayState();
         private static readonly HistoryState history = new HistoryState();
         private static readonly HistoryState dayHistory = new HistoryState();
+        private static readonly HistoryState seriesHistory=new HistoryState();
+        private static readonly HistoryState seriesNameHistory=new HistoryState();
+        private static readonly Dictionary<string,string> seriesNames=new Dictionary<string,string>(StringComparer.Ordinal);
+        private static readonly HashSet<string> attemptedSeriesNames=new HashSet<string>(StringComparer.Ordinal);
+        private static Expander seriesSection;
+        private static StackPanel seriesBody;
+        private static int seriesOffset;
+        private static bool seriesStale;
+        private static string resolvingSeries;
         private static StackPanel dayDetails;
         private static DateTime? selectedDay;
         private static int detailOffset;
-        private static bool HistoryBusy { get { return history.Pending!=null||dayHistory.Pending!=null; } }
+        private static bool HistoryBusy { get { return history.Pending!=null||dayHistory.Pending!=null||seriesHistory.Pending!=null||seriesNameHistory.Pending!=null; } }
         private static StackPanel historyLayout;
         private static TextBlock historyStatus;
         private static bool showingHistory;
@@ -109,10 +118,25 @@ namespace AppShelf.MyDay
                     reply.ReminderRevision=request.ReminderPage.Revision;
                     if(published) Refresh();else UpdateControls();break;
                 case "pollReminderActions": reply.ReminderAction=state.Poll(request.ReminderRevision,request.ReminderResult);UpdateControls();break;
-                case "pollReminderHistory": reply.HistoryQuery=history.Pending??dayHistory.Pending;break;
+                case "pollReminderHistory":
+                    reply.HistoryQuery=history.Pending??dayHistory.Pending??seriesHistory.Pending??seriesNameHistory.Pending;
+                    break;
                 case "deliverReminderHistory":
                     if(history.Pending!=null){history.Accept(request.HistoryResult);RenderHistoryStatus();}
-                    else {dayHistory.Accept(request.HistoryResult);UpdatePeriodControls();RenderDayDetails();}
+                    else if(dayHistory.Pending!=null){dayHistory.Accept(request.HistoryResult);UpdatePeriodControls();RenderDayDetails();TryResolveSeriesNames();}
+                    else if(seriesHistory.Pending!=null){
+                        seriesHistory.Accept(request.HistoryResult);
+                        if(seriesHistory.Status=="stale")seriesStale=true;
+                        SeriesStatistics.RememberNames(seriesNames,seriesHistory.Result);
+                        RenderSeries();TryResolveSeriesNames();UpdatePeriodControls();
+                    }
+                    else if(seriesNameHistory.Pending!=null){
+                        seriesNameHistory.Accept(request.HistoryResult);
+                        if(seriesNameHistory.Status=="stale")seriesStale=true;
+                        SeriesStatistics.RememberNames(seriesNames,seriesNameHistory.Result);
+                        resolvingSeries=null;RenderSeries();TryResolveSeriesNames();UpdatePeriodControls();
+                    }
+                    else throw new InvalidDataException("Unexpected history result.");
                     break;
                 default:throw new InvalidOperationException();
             }
@@ -185,7 +209,7 @@ namespace AppShelf.MyDay
             skippedSection=new Expander {Header=T("Пропущенные","Skipped"),Foreground=PluginTheme.Secondary,
                 Content=skipped,IsExpanded=false,Margin=new Thickness(0,16,0,0)};
             AutomationProperties.SetName(skippedSection,T("Пропущенные","Skipped"));body.Children.Add(skippedSection);
-            window.Closed+=delegate {showingHistory=false;historyLayout=null;historyStatus=null;statisticsBody=null;dayDetails=null;selectedDay=null;periodLabel=null;weekButton=null;monthButton=null;quarterButton=null;yearButton=null;previousPeriod=null;nextPeriod=null;refreshPeriod=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
+            window.Closed+=delegate {showingHistory=false;historyLayout=null;historyStatus=null;statisticsBody=null;dayDetails=null;selectedDay=null;seriesSection=null;seriesBody=null;periodLabel=null;weekButton=null;monthButton=null;quarterButton=null;yearButton=null;previousPeriod=null;nextPeriod=null;refreshPeriod=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
             Refresh();window.Show();
         }
 
@@ -219,12 +243,21 @@ namespace AppShelf.MyDay
             statisticsBody=new StackPanel();panel.Children.Add(statisticsBody);
             dayDetails=new StackPanel {Visibility=Visibility.Collapsed,Margin=new Thickness(0,14,0,0)};
             panel.Children.Add(dayDetails);
+            seriesBody=new StackPanel();
+            seriesSection=new Expander {Header=T("Регулярные дела","Recurring tasks"),Foreground=PluginTheme.Secondary,
+                Content=seriesBody,IsExpanded=false,IsEnabled=false,Margin=new Thickness(0,16,0,0)};
+            AutomationProperties.SetName(seriesSection,T("Регулярные дела","Recurring tasks"));
+            seriesSection.Expanded+=delegate {OpenSeries();};
+            panel.Children.Add(seriesSection);
         }
 
         private static void RequestStatistics()
         {
             if(!HistoryBusy){
                 selectedDay=null;detailOffset=0;
+                seriesOffset=0;seriesStale=false;resolvingSeries=null;
+                seriesNames.Clear();attemptedSeriesNames.Clear();
+                if(seriesSection!=null){seriesSection.IsExpanded=false;seriesSection.IsEnabled=false;seriesBody.Children.Clear();}
                 if(dayDetails!=null){dayDetails.Children.Clear();dayDetails.Visibility=Visibility.Collapsed;}
                 history.Begin(period.From,period.Until);
             }
@@ -265,6 +298,8 @@ namespace AppShelf.MyDay
             }
             previousPeriod.IsEnabled=refreshPeriod.IsEnabled=ready;
             nextPeriod.IsEnabled=ready&&period.CanMoveNext(DateTime.Today);
+            if(seriesSection!=null)seriesSection.IsEnabled=history.Result!=null&&
+                (seriesSection.IsExpanded||ready);
         }
 
         private static void RenderHistoryStatus()
@@ -278,6 +313,7 @@ namespace AppShelf.MyDay
             PluginHistoryResult result=history.Result;
             if(result==null){historyStatus.Text=history.Status=="stale"?T("История изменилась. Обновите статистику.","History changed. Refresh statistics."):
                 T("История недоступна. Обновите статистику.","History unavailable. Refresh statistics.");return;}
+            SeriesStatistics.RememberNames(seriesNames,result);
             historyStatus.Text=T("Выполнено: ","Completed: ")+result.Completed+T("; Пропущено: ","; Skipped: ")+result.Skipped;
             double? percentage=HistoryState.Percentage(result.Completed,result.Skipped);
             var cards=new System.Windows.Controls.Primitives.UniformGrid {Columns=2};
@@ -494,6 +530,77 @@ namespace AppShelf.MyDay
                 dayDetails.Children.Add(paging);
             }
             dayDetails.BringIntoView();
+        }
+
+        private static void OpenSeries()
+        {
+            if(!showingHistory||HistoryBusy||history.Result==null||seriesSection==null)return;
+            seriesOffset=0;seriesStale=false;attemptedSeriesNames.Clear();
+            if(seriesHistory.Begin(period.From,period.Until,null,history.Result.Revision)){
+                RenderSeries();UpdatePeriodControls();
+            }
+        }
+
+        private static void TryResolveSeriesNames()
+        {
+            if(!showingHistory||HistoryBusy||seriesStale||seriesSection==null||!seriesSection.IsExpanded||
+                seriesHistory.Result==null||history.Result==null||
+                seriesHistory.Result.Revision!=history.Result.Revision)return;
+            foreach(var item in seriesHistory.Result.Series){
+                if(seriesNames.ContainsKey(item.Key)||!attemptedSeriesNames.Add(item.Key))continue;
+                if(seriesNameHistory.Begin(period.From,period.Until,item.Key,history.Result.Revision)){
+                    resolvingSeries=item.Key;RenderSeries();return;
+                }
+            }
+        }
+
+        private static void RenderSeries()
+        {
+            if(window==null||!showingHistory||seriesBody==null||seriesSection==null||!seriesSection.IsExpanded)return;
+            seriesBody.Children.Clear();
+            if(seriesHistory.Pending!=null){seriesBody.Children.Add(Label(T("Загрузка серий…","Loading series…"),13,true));return;}
+            var page=seriesHistory.Result;
+            if(seriesStale||page==null||history.Result==null||page.Revision!=history.Result.Revision){
+                TextBlock message=Label(seriesStale?T("История изменилась. Обновите статистику.","History changed. Refresh statistics."):
+                    T("Статистика серий недоступна.","Series statistics unavailable."),13,true);
+                message.TextWrapping=TextWrapping.Wrap;seriesBody.Children.Add(message);return;
+            }
+            if(page.Series.Length==0){seriesBody.Children.Add(Label(T("Нет учтённых регулярных дел.","No recorded recurring tasks."),13,true));return;}
+            CultureInfo culture=CultureInfo.GetCultureInfo(ru?"ru-RU":"en-US");
+            foreach(var item in page.Series){
+                string name;
+                if(!seriesNames.TryGetValue(item.Key,out name))name=(item.Key==resolvingSeries?
+                    T("Загрузка названия…","Loading name…"):T("Серия","Series"))+" · "+item.Key.Substring(0,Math.Min(8,item.Key.Length));
+                StackPanel row=new StackPanel();
+                TextBlock title=Label(name,14);title.FontWeight=FontWeights.SemiBold;title.TextWrapping=TextWrapping.Wrap;
+                title.ToolTip=T("Название из истории; ID серии: ","Name from history; series ID: ")+item.Key;
+                AutomationProperties.SetAutomationId(title,"series-"+item.Key);
+                row.Children.Add(title);
+                double? pct=HistoryState.Percentage(item.Completed,item.Skipped);
+                TextBlock counts=Label(T("Выполнено: ","Completed: ")+item.Completed.ToString("N0",culture)+" / "+
+                    (item.Completed+item.Skipped).ToString("N0",culture)+" · "+(pct.HasValue?pct.Value.ToString("0.#",culture)+"%":"—"),13,true);
+                counts.TextWrapping=TextWrapping.Wrap;row.Children.Add(counts);
+                Grid bar=CompletionBar(item.Completed,item.Skipped,8);bar.Margin=new Thickness(0,6,0,0);row.Children.Add(bar);
+                seriesBody.Children.Add(new Border {Child=row,Background=PluginTheme.Surface,CornerRadius=new CornerRadius(8),
+                    Padding=new Thickness(10),Margin=new Thickness(0,6,6,0)});
+            }
+            WrapPanel paging=new WrapPanel {Margin=new Thickness(0,8,0,0)};
+            paging.Children.Add(Label((seriesOffset+1)+"–"+(seriesOffset+page.Series.Length),12,true));
+            if(seriesOffset>0){
+                Button first=ActionButton(T("Сначала","First page"),T("Первая страница серий","First series page"));
+                first.Margin=new Thickness(8,0,0,0);first.IsEnabled=!HistoryBusy;
+                first.Click+=delegate {OpenSeries();};paging.Children.Add(first);
+            }
+            if(page.MoreSeries){
+                Button next=ActionButton(T("Далее","Next"),T("Следующая страница серий","Next series page"));
+                next.Margin=new Thickness(8,0,0,0);next.IsEnabled=!HistoryBusy;
+                next.Click+=delegate {
+                    if(!HistoryBusy&&seriesHistory.Next(false,true)){
+                        seriesOffset+=page.Series.Length;RenderSeries();UpdatePeriodControls();
+                    }
+                };paging.Children.Add(next);
+            }
+            seriesBody.Children.Add(paging);
         }
 
         private static bool CanEdit(PluginReminderRow row)

@@ -93,6 +93,14 @@ internal static class DayStateTests
         Assert(detail.Begin(day,day.AddDays(1),null,"7")&&detail.Pending.Revision=="7","day query bound to calendar revision");
         Assert(!detail.Accept(new PluginHistoryResult{Sequence=detail.Pending.Sequence,Status="stale"})&&
             detail.Result==null&&detail.Status=="stale","changed calendar revision cannot supply day detail");
+        var names=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
+        var namePage=new PluginHistoryResult{Rows=new[]{
+            new PluginHistoryRow {SeriesId="series-a",Title="Same"},
+            new PluginHistoryRow {SeriesId="series-b",Title="Same"},
+            new PluginHistoryRow {SeriesId="series-a",Title="Renamed"},
+            new PluginHistoryRow {Title="Independent"}}};
+        SeriesStatistics.RememberNames(names,namePage);
+        Assert(names.Count==2&&names["series-a"]=="Same"&&names["series-b"]=="Same","series identity independent of title");
         return 0;
     }
 }

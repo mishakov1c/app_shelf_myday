@@ -19,6 +19,12 @@ $scenario=@'
         seed.HistoryStartedLocal=ReminderStore.ToValue(day.AddDays(-10));
         seed.Reminders.Add(new ReminderItem{Id="history-completed",Title="Historical task",Repeat="once",Active=false,TaskCompleted=true,
             DueLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(12)),CompletedLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(13))});
+        seed.Reminders.Add(new ReminderItem{Id="history-series-done",ParentId="ui-series",Title="Historical recurring task",
+            Repeat="once",OccurrenceRepeat="hourly",Active=false,TaskCompleted=true,
+            DueLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(14)),CompletedLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(15))});
+        seed.Reminders.Add(new ReminderItem{Id="history-series-skip",ParentId="ui-series",Title="Historical recurring task",
+            Repeat="once",OccurrenceRepeat="hourly",Active=false,TaskSkipped=true,SkipReason="manual",
+            DueLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(16))});
         ReminderStore.Save(seed);
         IReminderStore oldBackend=ReminderStore.SelectBackend(SqliteProfileReminderStore.ForStartup(ConfigStore.DirectoryPath));
         MainWindow w=Open();
@@ -63,7 +69,7 @@ $scenario=@'
                 Assert(historyQueries==0,"History queried without user opening statistics");
                 Click(form,"Statistics");sync();
                 Assert(historyQueries==1,"Historical request did not reach active SQLite host");
-                Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed: 1; Skipped: 0",System.Windows.Automation.TreeScope.Descendants)!=null,
+                Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed: 2; Skipped: 1",System.Windows.Automation.TreeScope.Descendants)!=null,
                     "Actual SQLite history result not displayed");
                 Click(form,"Month");sync();
                 Assert(historyQueries==2,"Month statistics did not request data");
@@ -91,8 +97,16 @@ $scenario=@'
                 Assert(historyQueries==beforeDetail+1,"Calendar day did not request detail");
                 Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Historical task",System.Windows.Automation.TreeScope.Descendants)!=null,
                     "Historical task not displayed in day details");
+                var recurring=Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Recurring tasks",System.Windows.Automation.TreeScope.Descendants);
+                Assert(recurring!=null,"Recurring statistics section missing");
+                ((System.Windows.Automation.ExpandCollapsePattern)recurring.GetCurrentPattern(System.Windows.Automation.ExpandCollapsePattern.Pattern)).Expand();
+                System.Threading.Thread.Sleep(200);sync();
+                Assert(historyQueries==beforeDetail+2,"Series statistics did not request data");
+                Assert(ById(form,"series-ui-series").Current.Name=="Historical recurring task","Historical series name not displayed");
+                Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed: 1 / 2 · 50%",System.Windows.Automation.TreeScope.Descendants)!=null,
+                    "Series progress not displayed");
                 Click(form,"Today");sync();
-                Assert(historyQueries==beforeDetail+1,"History polling continued on Today tab");
+                Assert(historyQueries==beforeDetail+2,"History polling continued on Today tab");
                 ClickTask(form,"Initial task","Complete");
                 sync();sync();
                 Assert(ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI complete did not persist");

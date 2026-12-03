@@ -9,6 +9,7 @@ if(-not $fixture.Contains($marker)){throw 'Pinned host fixture changed'}
 $scenario=@'
     public static void MyDayWriteback()
     {
+        Console.WriteLine("TRACE MyDay UI: seed and isolated configuration"); Console.Out.Flush();
         ConfigStore.Save(new AppConfig { ShowWeather=false, ShowNetwork=false, ShowPomodoro=false, MinimizeToTray=false });
         DateTime day=DateTime.Now.Date;
         ReminderDocument seed=new ReminderDocument();
@@ -25,8 +26,10 @@ $scenario=@'
         seed.Reminders.Add(new ReminderItem{Id="history-series-skip",ParentId="ui-series",Title="Historical recurring task",
             Repeat="once",OccurrenceRepeat="hourly",Active=false,TaskSkipped=true,SkipReason="manual",
             DueLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(16))});
+        Console.WriteLine("TRACE MyDay UI: save synthetic history"); Console.Out.Flush();
         ReminderStore.Save(seed);
         IReminderStore oldBackend=ReminderStore.SelectBackend(SqliteProfileReminderStore.ForStartup(ConfigStore.DirectoryPath));
+        Console.WriteLine("TRACE MyDay UI: open host"); Console.Out.Flush();
         MainWindow w=Open();
         try
         {
@@ -34,6 +37,7 @@ $scenario=@'
             MethodInfo apply=typeof(MainWindow).GetMethod("ApplyPluginReminderAction",Private);
             MethodInfo historyMethod=typeof(MainWindow).GetMethod("CreatePluginHistoryResult",Private);
             MethodInfo reconcile=typeof(MainWindow).GetMethod("ReconcileReminderHistory",Private);
+            Console.WriteLine("TRACE MyDay UI: reconcile SQLite history"); Console.Out.Flush();
             Assert((bool)reconcile.Invoke(w,new object[]{DateTime.Now}),"SQLite history reconciliation");
             PluginPackageStore store=new PluginPackageStore(ConfigStore.DirectoryPath);
             string id="appshelf.myday";
@@ -61,12 +65,14 @@ $scenario=@'
                     Wait(runtime.SyncReminderReadersAsync(snapshot,handler,historical));
                     Assert(runtime.State(id).Status=="running","MyDay runtime failure");
                 };
+                Console.WriteLine("TRACE MyDay UI: initial sync and open MyDay"); Console.Out.Flush();
                 sync();
                 Wait(runtime.InvokeAsync(id,"0.2.0","open"));
                 System.Windows.Automation.AutomationElement desktop=System.Windows.Automation.AutomationElement.RootElement;
                 System.Windows.Automation.AutomationElement form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing");
                 Assert(historyQueries==0,"History queried without user opening statistics");
+                Console.WriteLine("TRACE MyDay UI: overview"); Console.Out.Flush();
                 Click(form,"Statistics");sync();
                 Assert(historyQueries==1,"Historical request did not reach active SQLite host");
                 Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed: 2; Skipped: 1",System.Windows.Automation.TreeScope.Descendants)!=null,
@@ -81,6 +87,7 @@ $scenario=@'
                 Assert(historyQueries==4,"Previous period did not request data");
                 Click(form,"Next period");sync();
                 Assert(historyQueries==5,"Next period did not request data");
+                Console.WriteLine("TRACE MyDay UI: calendar"); Console.Out.Flush();
                 Click(form,"Year");sync();
                 Assert(historyQueries==6,"Year statistics did not request data");
                 Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Activity calendar",System.Windows.Automation.TreeScope.Descendants)!=null,
@@ -91,22 +98,28 @@ $scenario=@'
                 Assert(historyQueries==8,"Next year did not request data");
                 if(day.AddDays(-1).Year!=day.Year){Click(form,"Previous period");sync();}
                 int beforeDetail=historyQueries;
+                Console.WriteLine("TRACE MyDay UI: day detail"); Console.Out.Flush();
                 var dayCell=ById(form,"activity-"+day.AddDays(-1).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture));
                 ((System.Windows.Automation.InvokePattern)dayCell.GetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern)).Invoke();
                 System.Threading.Thread.Sleep(200);sync();
                 Assert(historyQueries==beforeDetail+1,"Calendar day did not request detail");
                 Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Historical task",System.Windows.Automation.TreeScope.Descendants)!=null,
                     "Historical task not displayed in day details");
+                Console.WriteLine("TRACE MyDay UI: find recurring expander"); Console.Out.Flush();
                 var recurring=Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Recurring tasks",System.Windows.Automation.TreeScope.Descendants);
                 Assert(recurring!=null,"Recurring statistics section missing");
+                Console.WriteLine("TRACE MyDay UI: expand recurring"); Console.Out.Flush();
                 ((System.Windows.Automation.ExpandCollapsePattern)recurring.GetCurrentPattern(System.Windows.Automation.ExpandCollapsePattern.Pattern)).Expand();
                 System.Threading.Thread.Sleep(200);sync();
+                Console.WriteLine("TRACE MyDay UI: assert recurring data"); Console.Out.Flush();
                 Assert(historyQueries==beforeDetail+2,"Series statistics did not request data");
                 Assert(ById(form,"series-ui-series").Current.Name=="Historical recurring task","Historical series name not displayed");
                 Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed: 1 / 2 · 50%",System.Windows.Automation.TreeScope.Descendants)!=null,
                     "Series progress not displayed");
+                Console.WriteLine("TRACE MyDay UI: return to Today"); Console.Out.Flush();
                 Click(form,"Today");sync();
                 Assert(historyQueries==beforeDetail+2,"History polling continued on Today tab");
+                Console.WriteLine("TRACE MyDay UI: ordinary writeback"); Console.Out.Flush();
                 ClickTask(form,"Initial task","Complete");
                 sync();sync();
                 Assert(ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI complete did not persist");
@@ -186,6 +199,7 @@ $scenario=@'
                         Math.Abs((actual-expected).TotalMinutes)<2,"Incorrect move preset: "+keys[i]);
                     Console.WriteLine("PASS: move "+keys[i]);
                 }
+                Console.WriteLine("TRACE MyDay UI: edit recurring task"); Console.Out.Flush();
                 ClickTask(form,"Recurring task","Edit");
                 editor=FindEditor(desktop,form,"Edit task");
                 Assert(editor!=null,"Series editor missing");
@@ -211,6 +225,7 @@ $scenario=@'
                 ReminderItem custom=Load().Reminders.Find(delegate(ReminderItem item){return item.Title=="Custom weekdays";});
                 Assert(custom!=null && custom.Repeat=="custom_weekdays" && custom.RepeatWeekdays==5,"Weekday mask did not persist");
                 Console.WriteLine("PASS: editor validation and custom weekdays");
+                Console.WriteLine("TRACE MyDay UI: disable runtime"); Console.Out.Flush();
                 Wait(runtime.SetEnabledAsync(id,false));
                 Assert(!runtime.HasReminderReaders(),"Reader still enabled");
             }

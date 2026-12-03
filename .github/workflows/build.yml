@@ -6,12 +6,13 @@ on:
   workflow_dispatch:
 concurrency:
   group: myday-ci-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - name: Build package
@@ -39,6 +40,7 @@ jobs:
         shell: powershell
         run: ./tests/HostIntegration.Tests.ps1 -HostSourceDirectory "$env:GITHUB_WORKSPACE/.host-compat"
       - name: Test WPF writeback to host store
+        timeout-minutes: 8
         shell: powershell
         run: |
           & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File ./tests/UiWriteback.Tests.ps1 -HostSourceDirectory "$env:GITHUB_WORKSPACE/.host-compat"

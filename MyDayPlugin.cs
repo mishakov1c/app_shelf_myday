@@ -14,15 +14,15 @@ using AppShelf;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("MyDayPlugin")]
-[assembly: AssemblyVersion("0.1.3.0")]
-[assembly: AssemblyFileVersion("0.1.3.0")]
+[assembly: AssemblyVersion("0.1.4.0")]
+[assembly: AssemblyFileVersion("0.1.4.0")]
 
 namespace AppShelf.MyDay
 {
     internal static class MyDayPlugin
     {
         private const string Id = "appshelf.myday";
-        private const string Version = "0.1.3";
+        private const string Version = "0.1.4";
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
         private static Window window;
@@ -277,12 +277,13 @@ namespace AppShelf.MyDay
             if(!moving){panel.Children.Add(new TextBlock {Text=T("Название","Title")});panel.Children.Add(title);}
             DatePicker date=new DatePicker {SelectedDate=initial.Date,Margin=new Thickness(0,4,0,8),MinHeight=32};
             AutomationProperties.SetAutomationId(date,"TaskDate");
-            TextBox time=new TextBox {Text=initial.ToString("HH:mm"),Margin=new Thickness(0,4,0,8)};
+            MyDayTimePicker time=new MyDayTimePicker(initial,ru) {Margin=new Thickness(0,4,0,8)};
             AutomationProperties.SetAutomationId(time,"TaskTime");
             if(!rename)
             {
                 panel.Children.Add(new TextBlock {Text=T("Дата","Date")});panel.Children.Add(date);
                 panel.Children.Add(new TextBlock {Text=T("Время (ЧЧ:ММ)","Time (HH:mm)")});panel.Children.Add(time);
+                panel.Children.Add(time.QuickChoices(date,delegate {return DateTime.Now;},null));
             }
             if(moving)
             {
@@ -294,7 +295,7 @@ namespace AppShelf.MyDay
                     if(quick.SelectedIndex==1)target=now.Date.AddHours(20)>now?now.Date.AddHours(20):now.Date.AddHours(23).AddMinutes(59);
                     if(quick.SelectedIndex==2)target=now.AddDays(1);
                     if(quick.SelectedIndex==3)target=now.Date.AddDays(7-((int)now.DayOfWeek+6)%7).Add(now.TimeOfDay);
-                    if(quick.SelectedIndex>=0 && quick.SelectedIndex<4){date.SelectedDate=target.Date;time.Text=target.ToString("HH:mm");}
+                    if(quick.SelectedIndex>=0 && quick.SelectedIndex<4){date.SelectedDate=target.Date;date.Text=target.ToString("d",CultureInfo.CurrentCulture);time.SetTime(target.TimeOfDay);}
                 };panel.Children.Add(quick);quick.SelectedIndex=0;
             }
             string[] modes={"once","hourly","daily","weekly","monthly","yearly","weekdays","weekends","custom_weekdays"};
@@ -332,7 +333,7 @@ namespace AppShelf.MyDay
             save.Click+=delegate {
                 if(!state.Ready || state.Revision!=editorRevision){error.Text=T("Данные изменились. Закройте окно и повторите.","Data changed. Close and reopen the editor.");return;}
                 DateTime due=DateTime.MinValue;TimeSpan clock;
-                if(!rename && (!date.SelectedDate.HasValue || !TimeSpan.TryParseExact(time.Text.Trim(),@"hh\:mm",CultureInfo.InvariantCulture,out clock) || (due=date.SelectedDate.Value.Date.Add(clock))<=DateTime.Now))
+                if(!rename && (!date.SelectedDate.HasValue || !time.TryGetTime(out clock) || (due=date.SelectedDate.Value.Date.Add(clock))<=DateTime.Now))
                 {error.Text=T("Укажите будущие дату и время.","Choose a future date and time.");return;}
                 if(!moving && String.IsNullOrWhiteSpace(title.Text)){error.Text=T("Введите название.","Enter a title.");return;}
                 PluginReminderAction action=new PluginReminderAction {Action=moving?"reschedule":row==null?"create":rename?"rename":"editSchedule",
@@ -372,6 +373,225 @@ namespace AppShelf.MyDay
             create.IsEnabled=state.Ready;
             foreach(Button button in taskActions)button.IsEnabled=state.Ready;
             foreach(MenuItem item in menuActions)item.IsEnabled=state.Ready;
+        }
+    }
+
+    // Adapted from the accepted AppShelf 2.29.0-beta.2 ReminderTimePicker.
+    internal sealed class MyDayTimePicker : Grid
+    {
+        private readonly TextBox _hours;
+        private readonly TextBox _minutes;
+        private readonly bool russian;
+        private string T(string r, string e) { return russian ? r : e; }
+
+        public MyDayTimePicker(DateTime value, bool ru)
+        {
+            russian = ru;
+            Name = "ReminderTime";
+            MinWidth = 112;
+            MinHeight = 36;
+            ColumnDefinitions.Add(new ColumnDefinition());
+            ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            ColumnDefinitions.Add(new ColumnDefinition());
+            _hours = AddPart("ReminderHours", T("Часы (00–23)", "Hours (00–23)"), value.Hour, 23, 0);
+            TextBlock separator = new TextBlock { Text = ":", Foreground = PluginTheme.Foreground,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            SetColumn(separator, 1); Children.Add(separator);
+            _minutes = AddPart("ReminderMinutes", T("Минуты (00–59), шаг 1 минута", "Minutes (00–59), 1-minute step"), value.Minute, 59, 2);
+        }
+
+        public void SetTime(TimeSpan value)
+        {
+            _hours.Text = value.Hours.ToString("D2", CultureInfo.InvariantCulture);
+            _minutes.Text = value.Minutes.ToString("D2", CultureInfo.InvariantCulture);
+        }
+
+        private bool TryPasteClock(string text)
+        {
+            if (String.IsNullOrEmpty(text)) return false;
+            string[] parts = text.Trim().Split(':');
+            int h, m;
+            if (parts.Length != 2 || !TryPart(parts[0], 23, out h) || !TryPart(parts[1], 59, out m)) return false;
+            SetTime(new TimeSpan(h, m, 0));
+            return true;
+        }
+
+        // Fixed clock choices keep the selected date. Relative choices explicitly
+        // set both date and clock, including a rollover at midnight.
+        internal FrameworkElement QuickChoices(DatePicker date, Func<DateTime> now, Action dateReplaced)
+        {
+            StackPanel panel = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            panel.Children.Add(new TextBlock { Text = T("Быстрый выбор времени", "Quick time"),
+                Foreground = PluginTheme.Foreground, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) });
+            WrapPanel clocks = new WrapPanel();
+            foreach (int hour in new int[] { 8, 9, 12, 18, 20, 22 })
+            {
+                int selected = hour;
+                Button button = QuickButton(hour.ToString("D2", CultureInfo.InvariantCulture) + ":00",
+                    "QuickTime" + hour.ToString(CultureInfo.InvariantCulture),
+                    delegate { SetTime(TimeSpan.FromHours(selected)); });
+                clocks.Children.Add(button);
+            }
+            panel.Children.Add(clocks);
+            WrapPanel relative = new WrapPanel();
+            foreach (int minutes in new int[] { 15, 30, 60 })
+            {
+                int selected = minutes;
+                relative.Children.Add(QuickButton(minutes == 60 ? T("+1 час", "+1 hour") :
+                    "+" + minutes.ToString(CultureInfo.InvariantCulture) + T(" мин", " min"),
+                    "QuickAfter" + minutes.ToString(CultureInfo.InvariantCulture),
+                    delegate { SetRelativeDate(date, now().AddMinutes(selected), dateReplaced); }));
+            }
+            relative.Children.Add(QuickButton(T("Завтра 09:00", "Tomorrow 09:00"), "QuickTomorrow",
+                delegate { SetRelativeDate(date, now().Date.AddDays(1).AddHours(9), dateReplaced); }));
+            panel.Children.Add(relative);
+            return panel;
+        }
+
+        private void SetRelativeDate(DatePicker date, DateTime value, Action dateReplaced)
+        {
+            date.SelectedDate = value.Date;
+            date.Text = value.ToString("d", CultureInfo.CurrentCulture);
+            SetTime(value.TimeOfDay);
+            if (dateReplaced != null) dateReplaced();
+        }
+
+        private static Button QuickButton(string label, string name, Action click)
+        {
+            Button button = new Button { Name = name, Content = label,
+                Margin = new Thickness(0, 0, 5, 5), Padding = new Thickness(8, 3, 8, 3),
+                MinHeight = 27, MinWidth = 0, FontSize = 12 };
+            System.Windows.Automation.AutomationProperties.SetName(button, label);
+            AutomationProperties.SetAutomationId(button, name);
+            button.Click += delegate { click(); };
+            return button;
+        }
+
+        private static bool TryPart(string text, int maximum, out int value)
+        {
+            value = 0;
+            return text != null && text.Length >= 1 && text.Length <= 2 &&
+                Int32.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value) && value <= maximum;
+        }
+
+        public bool TryGetTime(out TimeSpan value)
+        {
+            value = TimeSpan.Zero;
+            int hour, minute;
+            if (!TryPart(_hours.Text, 23, out hour) || !TryPart(_minutes.Text, 59, out minute)) return false;
+            _hours.Text = hour.ToString("D2", CultureInfo.InvariantCulture);
+            _minutes.Text = minute.ToString("D2", CultureInfo.InvariantCulture);
+            value = new TimeSpan(hour, minute, 0);
+            return true;
+        }
+
+        private static bool Accepts(TextBox input, string text, int maximum)
+        {
+            if (text == null) return false;
+            string candidate = input.Text.Remove(input.SelectionStart, input.SelectionLength).Insert(input.SelectionStart, text);
+            int number;
+            return candidate.Length == 0 || TryPart(candidate, maximum, out number);
+        }
+
+        private static void Step(TextBox input, int maximum, int delta)
+        {
+            int number;
+            if (!TryPart(input.Text, maximum, out number)) return;
+            input.Focus();
+            input.Text = Math.Max(0, Math.Min(maximum, number + delta)).ToString("D2", CultureInfo.InvariantCulture);
+            input.SelectAll();
+        }
+
+        private TextBox AddPart(string name, string label, int initial, int maximum, int column)
+        {
+            Grid part = new Grid();
+            part.ColumnDefinitions.Add(new ColumnDefinition());
+            part.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+            part.RowDefinitions.Add(new RowDefinition()); part.RowDefinitions.Add(new RowDefinition());
+            SetColumn(part, column); Children.Add(part);
+            TextBox input = new TextBox { Name = name, Text = initial.ToString("D2", CultureInfo.InvariantCulture),
+                MinWidth = 0, MaxLength = 2, Padding = new Thickness(3, 4, 3, 4),
+                VerticalContentAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center,
+                ToolTip = label + T(". Стрелки и колесо изменяют поле; можно вставить ЧЧ:ММ целиком. Границы не меняют дату.", ". Use arrows or wheel; paste HH:mm to set both fields. Limits do not change the date.") };
+            System.Windows.Automation.AutomationProperties.SetName(input, label);
+            AutomationProperties.SetAutomationId(input, name == "ReminderHours" ? "TaskHours" : "TaskMinutes");
+            SetRowSpan(input, 2); part.Children.Add(input);
+            Button up = Arrow("▴", T("Увеличить: ", "Increase: ") + label, delegate { Step(input, maximum, 1); });
+            Button down = Arrow("▾", T("Уменьшить: ", "Decrease: ") + label, delegate { Step(input, maximum, -1); });
+            up.Name = name + "Up"; down.Name = name + "Down";
+            SetColumn(up, 1); SetColumn(down, 1); SetRow(down, 1); part.Children.Add(up); part.Children.Add(down);
+            Action update = delegate
+            {
+                int number; bool valid = TryPart(input.Text, maximum, out number);
+                up.IsEnabled = valid && number < maximum; down.IsEnabled = valid && number > 0;
+            };
+            input.TextChanged += delegate { update(); };
+            input.PreviewTextInput += delegate(object sender, TextCompositionEventArgs e)
+            {
+                if (name == "ReminderHours" && e.Text == ":")
+                {
+                    int hour;
+                    if (TryPart(input.Text, maximum, out hour)) { _minutes.Focus(); _minutes.SelectAll(); }
+                    e.Handled = true; return;
+                }
+                if (e.Text != null && e.Text.IndexOf(':') >= 0 && TryPasteClock(e.Text))
+                { e.Handled = true; return; }
+                e.Handled = !Accepts(input, e.Text, maximum);
+            };
+            DataObject.AddPastingHandler(input, delegate(object sender, DataObjectPastingEventArgs e)
+            {
+                string pasted = e.DataObject.GetDataPresent(DataFormats.UnicodeText)
+                    ? e.DataObject.GetData(DataFormats.UnicodeText) as string : null;
+                if (pasted != null && pasted.IndexOf(':') >= 0)
+                {
+                    TryPasteClock(pasted); e.CancelCommand(); return;
+                }
+                if (!Accepts(input, pasted, maximum)) e.CancelCommand();
+            });
+            input.GotKeyboardFocus += delegate { input.SelectAll(); };
+            input.LostKeyboardFocus += delegate
+            {
+                int number;
+                if (TryPart(input.Text, maximum, out number)) input.Text = number.ToString("D2", CultureInfo.InvariantCulture);
+            };
+            input.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key != Key.Up && e.Key != Key.Down) return;
+                Step(input, maximum, e.Key == Key.Up ? 1 : -1); e.Handled = true;
+            };
+            input.PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e)
+            {
+                int number;
+                if (e.Delta == 0 || !TryPart(input.Text, maximum, out number)) return;
+                Step(input, maximum, e.Delta > 0 ? 1 : -1);
+                e.Handled = true;
+            };
+            update();
+            return input;
+        }
+
+        private static Button Arrow(string text, string label, Action action)
+        {
+            Button button = new Button { Content = text, MinHeight = 0, MinWidth = 0, Padding = new Thickness(0),
+                FontSize = 10, Focusable = false, Background = PluginTheme.SurfaceRaised, Foreground = PluginTheme.Foreground,
+                BorderBrush = PluginTheme.BorderColor, ToolTip = label };
+            System.Windows.Automation.AutomationProperties.SetName(button, label);
+            ControlTemplate template = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border)); border.Name = "Chrome";
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            border.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(content); template.VisualTree = border;
+            Trigger hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, PluginTheme.SurfaceHover, "Chrome")); template.Triggers.Add(hover);
+            Trigger disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.35)); template.Triggers.Add(disabled);
+            button.Template = template; button.Click += delegate { action(); };
+            return button;
         }
     }
 }

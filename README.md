@@ -2,11 +2,11 @@
 
 Independent AppShelf plugin for today's reminders. C# / WPF / .NET Framework 4.8. AppShelf remains the sole owner of reminder data; communication uses API v1 over redirected process streams.
 
-Preview 0.1.3: AppShelf-style task cards, optional bottom-panel indicator, skipped tasks and dark date/calendar editor. Use AppShelf 2.28.0-beta.4 or a compatible newer host for skip/restore. Older compatible hosts (2.28.0-beta.1 through beta.3) do not expose skip controls. Install the package once; subsequent versions are offered by the AppShelf update center.
+Preview 0.1.4: unified reminder time picker (hours/minutes, paste HH:mm, arrows, mouse wheel, fixed and relative presets);  AppShelf-style task cards, optional bottom-panel indicator, skipped tasks and dark date/calendar editor. Use AppShelf 2.28.0-beta.4 or a compatible newer host for skip/restore. Older compatible hosts (2.28.0-beta.1 through beta.3) do not expose skip controls. Install the package once; subsequent versions are offered by the AppShelf update center.
 
 Сборка: Windows PowerShell 5.1, `./Build.ps1`. Пакет устанавливается через менеджер плагинов AppShelf.
 
-0.1.0 — окно текущего дня, синхронизация, создание, редактирование, выполнение, восстановление, перенос. 0.1.1 — новый интерфейс и компактный индикатор. 0.2.0 — сортировка, массовые действия, расширенные виджеты. 0.3.0 — автооткрытие.
+0.1.0 — окно текущего дня, синхронизация, создание, редактирование, выполнение, восстановление, перенос. 0.1.1 — новый интерфейс и компактный индикатор. 0.2.0 — сортировка и массовые действия. 0.3.0 — статистика, календарь активности и регулярные дела. 0.4.0 — автооткрытие и расширенные виджеты.
 
 
 0.1.2 Preview: skipped tasks and restoration, separate collapsed Skipped section, remaining count excludes skipped tasks, and dark date entry/calendar. Skip commands require a compatible host advertising supportsSkip; on older hosts the controls are hidden. Full-day skip is available in the task context menu for recurring series only when other unfinished occurrences remain today.

@@ -17,6 +17,11 @@ jobs:
       - name: Build package
         shell: powershell
         run: ./Build.ps1
+      - name: Test time picker
+        shell: powershell
+        run: |
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File ./tests/TimePicker.Tests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "MyDay time picker failed" }
       - name: Test reminder state
         shell: powershell
         run: ./tests/DayState.Tests.ps1

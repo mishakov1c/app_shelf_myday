@@ -41,7 +41,7 @@ $scenario=@'
                     Assert(runtime.State(id).Status=="running","MyDay runtime failure");
                 };
                 sync();
-                Wait(runtime.InvokeAsync(id,"0.1.3","open"));
+                Wait(runtime.InvokeAsync(id,"0.1.4","open"));
                 System.Windows.Automation.AutomationElement desktop=System.Windows.Automation.AutomationElement.RootElement;
                 System.Windows.Automation.AutomationElement form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing");
@@ -69,9 +69,14 @@ $scenario=@'
                 System.Windows.Automation.AutomationElement box=ById(editor,"TaskTitle");
                 Assert(box!=null,"Title input missing");
                 ((System.Windows.Automation.ValuePattern)box.GetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern)).SetValue("Created from MyDay");
+                DateTime expectedCreated=DateTime.Now.Date.AddDays(1).AddHours(9);
+                Click(editor,"Tomorrow 09:00");
                 Click(editor,"Save");
                 sync();sync();
-                Assert(Load().Reminders.Exists(delegate(ReminderItem item){return item.Title=="Created from MyDay";}),"UI create did not persist");
+                ReminderItem created=Load().Reminders.Find(delegate(ReminderItem item){return item.Title=="Created from MyDay";});
+                DateTime createdDue;
+                Assert(created!=null && ReminderStore.TryParse(created.DueLocal,out createdDue) &&
+                    createdDue==expectedCreated,"UI create with quick time did not persist");
                 ClickTask(form,"Initial task","Edit");
                 editor=FindEditor(desktop,form,"Edit task");
                 Assert(editor!=null,"Edit task editor missing");
@@ -111,7 +116,7 @@ $scenario=@'
                         CloseEditor(editor);
                         continue;
                     }
-                    if(i==3){SetValue(editor,"TaskDate",expected.Date.ToString("d",System.Globalization.CultureInfo.CurrentCulture));SetValue(editor,"TaskTime","13:17");}
+                    if(i==3){SetValue(editor,"TaskDate",expected.Date.ToString("d",System.Globalization.CultureInfo.CurrentCulture));SetValue(editor,"TaskHours","13");SetValue(editor,"TaskMinutes","17");}
                     Click(editor,"Save");sync();sync();
                     ReminderItem item=Load().Reminders.Find(delegate(ReminderItem candidate){return candidate.Id=="ui-"+keys[i];});
                     DateTime actual;
@@ -253,5 +258,5 @@ $fixture=$fixture.Replace($marker,$scenario+$marker)
 $fixture=$fixture.Replace("'WPF\PresentationCore.dll','WPF\PresentationFramework.dll'","'WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationClient.dll','WPF\UIAutomationTypes.dll'")
 $fixture=$fixture.Replace(".GetMethod('Run').Invoke(", ".GetMethod('MyDayWriteback').Invoke(")
 $env:MYDAY_TEST_HOST=[IO.Path]::GetFullPath($HostSourceDirectory)
-$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.1.3.asplugin'
+$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.1.4.asplugin'
 try { & ([scriptblock]::Create($fixture)) } finally { Remove-Item Env:MYDAY_TEST_HOST,Env:MYDAY_TEST_PACKAGE -ErrorAction SilentlyContinue }

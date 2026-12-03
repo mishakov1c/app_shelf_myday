@@ -40,6 +40,28 @@ internal static class DayStateTests
         PluginReminderPage duplicate=Page("h",0,2,true);duplicate.Rows[1].Id=duplicate.Rows[0].Id;
         Reject(delegate{s.Accept(duplicate);});
         Console.WriteLine("PASS: atomic paging, revision restart, duplicate rejection, sequence, retransmission, stale result, unavailable and day boundary");
+        var h=new HistoryState();
+        DateTime day=new DateTime(2026,12,1);
+        Assert(h.Begin(day,day.AddDays(2))&&!h.Begin(day,day.AddDays(1)),"single pending history query");
+        var page=new PluginHistoryResult {Sequence=h.Pending.Sequence,Status="ok",Revision="7",HistoryStartedLocal="2026-12-01T08:00:00",
+            ReconciledUntil="2026-12-03",Completed=3,Skipped=1,
+            Days=new[]{new PluginHistoryCount{Key="2026-12-01",Completed=3,Skipped=1}},
+            Series=new PluginHistoryCount[0],Rows=new PluginHistoryRow[0]};
+        Assert(h.Accept(page)&&h.Result==page&&HistoryState.Percentage(3,1)==75,"history totals");
+        Assert(!HistoryState.Percentage(0,0).HasValue&&!HistoryState.Covered(page,day)&&HistoryState.Covered(page,day.AddDays(1))&&
+            !HistoryState.Covered(page,day.AddDays(2)),"history coverage and zero denominator");
+        Assert(h.Begin(day,day.AddDays(2)),"new history query");
+        page.Sequence=h.Pending.Sequence;page.Completed=4;
+        Reject(delegate{h.Accept(page);});
+        page.Completed=3;page.Rows=new PluginHistoryRow[8];
+        for(int i=0;i<8;i++)page.Rows[i]=new PluginHistoryRow {Id="h"+i,Title="Task",DueLocal="2026-12-01T12:00:00"};
+        page.MoreRows=true;
+        Assert(h.Accept(page)&&h.Next(true,false)&&h.Pending.RowOffset==8&&h.Pending.Revision=="7","revision-bound page");
+        page.Sequence=h.Pending.Sequence;page.Revision="8";
+        Reject(delegate{h.Accept(page);});
+        Assert(!h.Accept(new PluginHistoryResult{Sequence=h.Pending.Sequence,Status="stale"})&&h.Result==null&&h.Status=="stale","stale result clears history");
+        Assert(!h.Begin(day,day.AddDays(367)),"bounded history period");
+        Console.WriteLine("PASS: history request correlation, coverage, totals, paging and stale result");
         return 0;
     }
 }

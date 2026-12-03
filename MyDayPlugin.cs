@@ -25,6 +25,7 @@ namespace AppShelf.MyDay
         private const string Version = "0.1.5";
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
+        private static readonly HistoryState history = new HistoryState();
         private static Window window;
         private static StackPanel active, done, skipped;
         private static TextBlock status, heading, activeHeading;
@@ -96,6 +97,8 @@ namespace AppShelf.MyDay
                     reply.ReminderRevision=request.ReminderPage.Revision;
                     if(published) Refresh();else UpdateControls();break;
                 case "pollReminderActions": reply.ReminderAction=state.Poll(request.ReminderRevision,request.ReminderResult);UpdateControls();break;
+                case "pollReminderHistory": reply.HistoryQuery=history.Pending;break;
+                case "deliverReminderHistory": history.Accept(request.HistoryResult);break;
                 default:throw new InvalidOperationException();
             }
         }

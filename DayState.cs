@@ -78,4 +78,120 @@ namespace AppShelf.MyDay
             return null;
         }
     }
+
+    // One explicit request at a time. Never merge pages from different revisions.
+    // Overview, calendar and day-detail views can use separate instances later.
+    internal sealed class HistoryState
+    {
+        private int sequence;
+        internal PluginHistoryQuery Pending { get; private set; }
+        internal PluginHistoryResult Result { get; private set; }
+        internal string Status { get; private set; }
+        internal static bool Date(string value,out DateTime date)
+        {
+            return DateTime.TryParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out date);
+        }
+        private static string Day(DateTime date) {return date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);}
+        internal bool Begin(DateTime from,DateTime until,string seriesId=null)
+        {
+            if(Pending!=null || from.TimeOfDay!=TimeSpan.Zero || until.TimeOfDay!=TimeSpan.Zero ||
+                until<=from || (until-from).TotalDays>366 ||
+                (seriesId!=null&&(String.IsNullOrWhiteSpace(seriesId)||seriesId.Length>128||seriesId.IndexOf('\0')>=0)))return false;
+            Result=null; Status="loading";
+            Pending=new PluginHistoryQuery {Sequence=checked(++sequence),From=Day(from),Until=Day(until),SeriesId=seriesId};
+            return true;
+        }
+        private PluginHistoryQuery last;
+        internal bool Next(bool rows,bool series)
+        {
+            if(Pending!=null||Result==null||last==null||(!rows&&!series)||
+                (rows&&!Result.MoreRows)||(series&&!Result.MoreSeries))return false;
+            Pending=new PluginHistoryQuery {Sequence=checked(++sequence),From=last.From,Until=last.Until,SeriesId=last.SeriesId,
+                Revision=Result.Revision,RowOffset=checked(last.RowOffset+(rows?Result.Rows.Length:0)),
+                SeriesOffset=checked(last.SeriesOffset+(series?Result.Series.Length:0))};
+            Status="loading";return true;
+        }
+        private static bool Timestamp(string value,out DateTime date)
+        {
+            return DateTime.TryParseExact(value,"yyyy-MM-dd'T'HH:mm:ss",CultureInfo.InvariantCulture,DateTimeStyles.None,out date);
+        }
+        private static bool Text(string value,int max)
+        {
+            return !String.IsNullOrWhiteSpace(value)&&value.Length<=max&&value.IndexOf('\0')<0;
+        }
+        private static bool Counts(long completed,long skipped)
+        {
+            return completed>=0&&skipped>=0&&completed<=Int64.MaxValue-skipped;
+        }
+        internal bool Accept(PluginHistoryResult value)
+        {
+            if(Pending==null||value==null||value.Sequence!=Pending.Sequence)throw new InvalidDataException("Unexpected history result.");
+            if(value.Status=="stale"||value.Status=="unavailable")
+            {
+                if(value.Rows!=null||value.Series!=null||value.Days!=null||value.Revision!=null)
+                    throw new InvalidDataException("Unexpected history data on failure.");
+                Status=value.Status;Pending=null;Result=null;last=null;return false;
+            }
+            long rev;DateTime from,until,coverage,boundary;
+            if(value.Status!="ok"||!Int64.TryParse(value.Revision,NumberStyles.None,CultureInfo.InvariantCulture,out rev)||rev<=0||
+                rev.ToString(CultureInfo.InvariantCulture)!=value.Revision||
+                (Pending.Revision!=null&&Pending.Revision!=value.Revision)||
+                !Date(Pending.From,out from)||!Date(Pending.Until,out until)||!Date(value.ReconciledUntil,out coverage)||
+                (value.HistoryStartedLocal!=null&&!Timestamp(value.HistoryStartedLocal,out boundary))||
+                !Counts(value.Completed,value.Skipped)||value.Days==null||value.Series==null||value.Rows==null||
+                value.Days.Length>(until-from).TotalDays||value.Series.Length>PluginHistoryQuery.PageSize||
+                value.Rows.Length>PluginHistoryQuery.PageSize||
+                (value.MoreRows&&value.Rows.Length!=PluginHistoryQuery.PageSize)||
+                (value.MoreSeries&&value.Series.Length!=PluginHistoryQuery.PageSize))
+                throw new InvalidDataException("Invalid history page.");
+            long completed=0,skipped=0;string previous=null;
+            foreach(var day in value.Days)
+            {
+                DateTime date;
+                if(day==null||!Date(day.Key,out date)||date<from||date>=until||
+                    (previous!=null&&String.CompareOrdinal(previous,day.Key)>=0)||!Counts(day.Completed,day.Skipped)||
+                    day.Completed>value.Completed-completed||day.Skipped>value.Skipped-skipped)
+                    throw new InvalidDataException("Invalid daily aggregate.");
+                completed+=day.Completed;skipped+=day.Skipped;previous=day.Key;
+            }
+            if(completed!=value.Completed||skipped!=value.Skipped)throw new InvalidDataException("Inconsistent totals.");
+            previous=null;
+            foreach(var series in value.Series)
+            {
+                if(series==null||!Text(series.Key,128)||(previous!=null&&String.CompareOrdinal(previous,series.Key)>=0)||
+                    !Counts(series.Completed,series.Skipped)||series.Completed>completed||series.Skipped>skipped||
+                    (Pending.SeriesId!=null&&series.Key!=Pending.SeriesId))
+                    throw new InvalidDataException("Invalid series aggregate.");
+                previous=series.Key;
+            }
+            var ids=new HashSet<string>(StringComparer.Ordinal);
+            string previousDue=null,previousId=null;
+            foreach(var row in value.Rows)
+            {
+                DateTime due,ignored;
+                if(row==null||!Text(row.Id,128)||!ids.Add(row.Id)||!Text(row.Title,200)||
+                    !Timestamp(row.DueLocal,out due)||due<from||due>=until||
+                    (row.SeriesId!=null&&!Text(row.SeriesId,128))||(Pending.SeriesId!=null&&row.SeriesId!=Pending.SeriesId)||
+                    (row.OriginalDueLocal!=null&&!Timestamp(row.OriginalDueLocal,out ignored))||
+                    (row.CompletedLocal!=null&&(row.Skipped||!Timestamp(row.CompletedLocal,out ignored)))||
+                    (row.SkipReason!=null&&(!row.Skipped||(row.SkipReason!="manual"&&row.SkipReason!="dayEnded")))||
+                    (previousDue!=null&&(String.CompareOrdinal(previousDue,row.DueLocal)>0||
+                    (previousDue==row.DueLocal&&String.CompareOrdinal(previousId,row.Id)>=0))))
+                    throw new InvalidDataException("Invalid history row.");
+                previousDue=row.DueLocal;previousId=row.Id;
+            }
+            last=Pending;Pending=null;Result=value;Status="ok";return true;
+        }
+        internal static double? Percentage(long completed,long skipped)
+        {
+            if(!Counts(completed,skipped)||completed+skipped==0)return null;
+            return 100.0*completed/(completed+skipped);
+        }
+        internal static bool Covered(PluginHistoryResult result,DateTime day)
+        {
+            DateTime start,until;
+            return result!=null&&Timestamp(result.HistoryStartedLocal,out start)&&Date(result.ReconciledUntil,out until)&&
+                day.Date>=start&&day.Date<until;
+        }
+    }
 }

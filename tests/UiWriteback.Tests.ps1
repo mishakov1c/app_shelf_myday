@@ -122,8 +122,17 @@ $scenario=@'
                 Console.WriteLine("TRACE MyDay UI: assert recurring data"); Console.Out.Flush();
                 Assert(historyQueries==beforeDetail+2,"Series statistics did not request data");
                 Assert(ById(form,"series-ui-series").Current.Name=="Historical recurring task","Historical series name not displayed");
-                Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed: 1 / 2 · 50%",System.Windows.Automation.TreeScope.Descendants)!=null,
-                    "Series progress not displayed");
+                // Windows PowerShell 5.1 reads scripts without a BOM using the ANSI code page.
+                // Use the C# escape to check the exact Unicode text from the UTF-8 plugin source.
+                string expectedProgress="Completed: 1 / 2 \u00b7 50%";
+                var progress=Find(form,System.Windows.Automation.AutomationElement.NameProperty,expectedProgress,System.Windows.Automation.TreeScope.Descendants);
+                if(progress==null){
+                    foreach(System.Windows.Automation.AutomationElement element in recurring.FindAll(
+                        System.Windows.Automation.TreeScope.Descendants,System.Windows.Automation.Condition.TrueCondition))
+                        Console.WriteLine("TRACE series UI: "+element.Current.ControlType.ProgrammaticName+" "+element.Current.Name);
+                    Console.Out.Flush();
+                }
+                Assert(progress!=null,"Series progress not displayed: "+expectedProgress);
                 Console.WriteLine("TRACE MyDay UI: return to Today"); Console.Out.Flush();
                 Click(form,"Today");sync();
                 Assert(historyQueries==beforeDetail+2,"History polling continued on Today tab");

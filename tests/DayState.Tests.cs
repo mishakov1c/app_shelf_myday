@@ -107,11 +107,11 @@ internal static class DayStateTests
             var settings=MyDayUiSettings.Load(uiDir,today);
             Assert(settings.Width==560&&settings.CurrentPeriod,"missing settings use defaults");
             period.Restore(settings,today);period.Select(3,today);period.Move(-1,today);
-            period.Capture(settings,today);settings.SeriesExpanded=true;settings.CompletedExpanded=true;settings.Width=777;
+            period.Capture(settings,today);settings.SeriesExpanded=true;settings.CompletedExpanded=true;settings.SkippedExpanded=true;settings.Width=777;
             Assert(settings.Save(uiDir),"settings saved");
             var loaded=MyDayUiSettings.Load(uiDir,today.AddDays(1));
             period.Restore(loaded,today.AddDays(1));
-            Assert(period.Mode==3&&period.Anchor.Year==2025&&loaded.SeriesExpanded&&loaded.CompletedExpanded&&loaded.Width==777,"historical period and layout roundtrip");
+            Assert(period.Mode==3&&period.Anchor.Year==2025&&loaded.SeriesExpanded&&loaded.CompletedExpanded&&loaded.SkippedExpanded&&loaded.Width==777,"historical period and layout roundtrip");
             period.Select(0,today);period.Capture(loaded,today);Assert(loaded.Save(uiDir),"atomic settings replacement");
             period.Restore(MyDayUiSettings.Load(uiDir,today.AddDays(1)),today.AddDays(1));
             Assert(period.Anchor==today.AddDays(1),"current period advances on reopen");

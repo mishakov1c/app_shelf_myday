@@ -73,6 +73,22 @@ internal static class DayStateTests
         period.Select(2,new DateTime(2026,1,5));
         Assert(period.From==new DateTime(2025,11,1)&&period.Until==new DateTime(2026,2,1),"three calendar months across year");
         Console.WriteLine("PASS: statistics periods, navigation and leap month");
+        period.Select(3,new DateTime(2024,2,29));
+        Assert(period.From==new DateTime(2024,1,1)&&period.Until==new DateTime(2025,1,1)&&
+            (period.Until-period.From).TotalDays==366,"leap year period");
+        period.Move(-1,new DateTime(2024,2,29));
+        Assert(period.From==new DateTime(2023,1,1)&&period.CanMoveNext(new DateTime(2024,2,29)),"previous year");
+        Assert(ActivityCalendar.Weekday(new DateTime(2024,1,1))==0&&ActivityCalendar.Columns(2024)==53&&
+            ActivityCalendar.Columns(2012)==54,"calendar week alignment");
+        var calendarResult=new PluginHistoryResult {HistoryStartedLocal="2024-01-02T00:00:00",ReconciledUntil="2024-02-29"};
+        Assert(ActivityCalendar.Band(calendarResult,new DateTime(2024,1,1),new DateTime(2024,2,29),0,0)==-2&&
+            ActivityCalendar.Band(calendarResult,new DateTime(2024,1,2),new DateTime(2024,2,29),0,0)==-1&&
+            ActivityCalendar.Band(calendarResult,new DateTime(2024,3,1),new DateTime(2024,2,29),0,0)==-3,"distinct calendar empty states");
+        Assert(ActivityCalendar.Band(calendarResult,new DateTime(2024,1,2),new DateTime(2024,2,29),0,3)==0&&
+            ActivityCalendar.Band(calendarResult,new DateTime(2024,1,2),new DateTime(2024,2,29),1,3)==1&&
+            ActivityCalendar.Band(calendarResult,new DateTime(2024,1,2),new DateTime(2024,2,29),2,2)==2&&
+            ActivityCalendar.Band(calendarResult,new DateTime(2024,1,2),new DateTime(2024,2,29),3,0)==3,"completion bands");
+        Console.WriteLine("PASS: calendar years, leap days, weekly columns and distinct coverage states");
         return 0;
     }
 }

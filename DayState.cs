@@ -81,30 +81,52 @@ namespace AppShelf.MyDay
 
     internal sealed class StatisticsPeriod
     {
-        internal int Mode { get; private set; } // 0: seven days; 1: calendar month; 2: three calendar months
+        internal int Mode { get; private set; } // 0: seven days; 1: calendar month; 2: three calendar months; 3: calendar year
         internal DateTime Anchor { get; private set; }
-        internal DateTime From { get { return Mode==0?Anchor.AddDays(-6):new DateTime(Anchor.Year,Anchor.Month,1).AddMonths(Mode==2?-2:0); } }
-        internal DateTime Until { get { return Mode==0?Anchor.AddDays(1):new DateTime(Anchor.Year,Anchor.Month,1).AddMonths(1); } }
+        internal DateTime From { get { return Mode==0?Anchor.AddDays(-6):Mode==3?new DateTime(Anchor.Year,1,1):new DateTime(Anchor.Year,Anchor.Month,1).AddMonths(Mode==2?-2:0); } }
+        internal DateTime Until { get { return Mode==0?Anchor.AddDays(1):Mode==3?new DateTime(Anchor.Year+1,1,1):new DateTime(Anchor.Year,Anchor.Month,1).AddMonths(1); } }
         internal StatisticsPeriod(DateTime today) { Anchor=today.Date; }
         internal void Select(int mode,DateTime today)
         {
-            if(mode<0||mode>2)throw new ArgumentOutOfRangeException("mode");
+            if(mode<0||mode>3)throw new ArgumentOutOfRangeException("mode");
             Mode=mode; Anchor=today.Date;
         }
         internal bool CanMoveNext(DateTime today)
         {
-            return Mode==0?Anchor<today.Date: new DateTime(Anchor.Year,Anchor.Month,1)<new DateTime(today.Year,today.Month,1);
+            return Mode==0?Anchor<today.Date: Mode==3?Anchor.Year<today.Year: new DateTime(Anchor.Year,Anchor.Month,1)<new DateTime(today.Year,today.Month,1);
         }
         internal void Move(int direction,DateTime today)
         {
             if(direction!=-1&&direction!=1)throw new ArgumentOutOfRangeException("direction");
             if(direction>0&&!CanMoveNext(today))return;
-            DateTime next=Mode==0?Anchor.AddDays(direction*7):Anchor.AddMonths(direction*(Mode==2?3:1));
+            DateTime next=Mode==0?Anchor.AddDays(direction*7):Anchor.AddMonths(direction*(Mode==3?12:Mode==2?3:1));
             Anchor=next>today.Date?today.Date:next;
         }
         internal string Label(CultureInfo culture)
         {
             return From.ToString("dd MMM yyyy",culture)+" — "+Until.AddDays(-1).ToString("dd MMM yyyy",culture);
+        }
+    }
+
+    internal static class ActivityCalendar
+    {
+        internal static int Weekday(DateTime day) { return ((int)day.DayOfWeek+6)%7; }
+        internal static int Column(DateTime first,DateTime day)
+        {
+            return ((day.Date-first.Date).Days+Weekday(first))/7;
+        }
+        internal static int Columns(int year)
+        {
+            return Column(new DateTime(year,1,1),new DateTime(year,12,31))+1;
+        }
+        // Future, incomplete with no known rows, covered empty, and four
+        // completion bands. An incomplete day with rows keeps its known band.
+        internal static int Band(PluginHistoryResult result,DateTime day,DateTime today,long done,long skipped)
+        {
+            if(day.Date>today.Date)return -3;
+            if(done+skipped==0)return HistoryState.Covered(result,day)?-1:-2;
+            double ratio=(double)done/(done+skipped);
+            return ratio==0?0:ratio<0.5?1:ratio<1?2:3;
         }
     }
 

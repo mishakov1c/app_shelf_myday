@@ -75,8 +75,16 @@ $scenario=@'
                 Assert(historyQueries==4,"Previous period did not request data");
                 Click(form,"Next period");sync();
                 Assert(historyQueries==5,"Next period did not request data");
+                Click(form,"Year");sync();
+                Assert(historyQueries==6,"Year statistics did not request data");
+                Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Activity calendar",System.Windows.Automation.TreeScope.Descendants)!=null,
+                    "Activity calendar missing");
+                Click(form,"Previous period");sync();
+                Assert(historyQueries==7,"Previous year did not request data");
+                Click(form,"Next period");sync();
+                Assert(historyQueries==8,"Next year did not request data");
                 Click(form,"Today");sync();
-                Assert(historyQueries==5,"History polling continued on Today tab");
+                Assert(historyQueries==8,"History polling continued on Today tab");
                 ClickTask(form,"Initial task","Complete");
                 sync();sync();
                 Assert(ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI complete did not persist");

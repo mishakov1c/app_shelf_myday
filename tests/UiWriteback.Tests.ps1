@@ -24,12 +24,20 @@ $scenario=@'
             Repeat="once",OccurrenceRepeat="hourly",Active=false,TaskCompleted=true,
             DueLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(14)),CompletedLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(15))});
         seed.Reminders.Add(new ReminderItem{Id="history-series-skip",ParentId="ui-series",Title="Historical recurring task",
-            Repeat="once",OccurrenceRepeat="hourly",Active=false,TaskSkipped=true,SkipReason="manual",
+            Repeat="once",OccurrenceRepeat="hourly",Active=false,TaskCompleted=false,TaskSkipped=true,SkipReason="manual",
             DueLocal=ReminderStore.ToValue(day.AddDays(-1).AddHours(16))});
         Console.WriteLine("TRACE MyDay UI: save synthetic history"); Console.Out.Flush();
+        foreach(ReminderItem item in seed.Reminders)
+            Assert(ReminderStore.IsValid(item),"Invalid synthetic reminder: "+item.Id);
         ReminderStore.Save(seed);
         IReminderStore oldBackend=ReminderStore.SelectBackend(SqliteProfileReminderStore.ForStartup(ConfigStore.DirectoryPath));
         Console.WriteLine("TRACE MyDay UI: open host"); Console.Out.Flush();
+        string loadWarning; bool safeToSave;
+        ReminderDocument migrated=ReminderStore.Load(out loadWarning,out safeToSave);
+        if(!safeToSave||!String.IsNullOrEmpty(loadWarning)||migrated.Reminders.Count!=seed.Reminders.Count){
+            ReminderStore.SelectBackend(oldBackend);
+            throw new InvalidOperationException("SQLite fixture preflight failed: "+loadWarning);
+        }
         MainWindow w=Open();
         try
         {

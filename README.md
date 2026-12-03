@@ -1,6 +1,6 @@
 # MyDayPlugin / Мой день
 
-Independent AppShelf plugin for today's reminders. C# / WPF / .NET Framework 4.8. AppShelf remains the sole owner of reminder data; communication uses API v1 over redirected process streams.
+Independent AppShelf plugin for today's reminders and completion history. C# / WPF / .NET Framework 4.8. AppShelf remains the sole owner of reminder data; communication uses API v1 over redirected process streams.
 
 0.1.5 Stable: unified reminder time picker (hours/minutes, paste HH:mm, arrows, mouse wheel, fixed and relative presets);  AppShelf-style task cards, optional bottom-panel indicator, skipped tasks and dark date/calendar editor. Use AppShelf 2.28.0-beta.4 or a compatible newer host for skip/restore. Older compatible hosts (2.28.0-beta.1 through beta.3) do not expose skip controls. Install the package once; subsequent versions are offered by the AppShelf update center.
 
@@ -14,3 +14,18 @@ Independent AppShelf plugin for today's reminders. C# / WPF / .NET Framework 4.8
 0.1.3 Preview: hide redundant skip-day option and label it Skip for rest of today when relevant.
 
 0.1.5 is the first stable release, with the same functionality as accepted 0.1.4 Preview. Stable CI checks compatibility with AppShelf 2.29.0.
+
+## 0.2.0 Preview
+
+Requires AppShelf **2.30.0-beta.1 or newer** with the `reminders.history` capability. AppShelf 2.30.0-beta.2 is the recommended current host. Enable preview updates and approve the new history-read permission when prompted. Stable users on older hosts should remain on MyDay 0.1.5.
+
+- Statistics: last seven days, calendar month, three months or year, daily graph and completion totals.
+- Yearly activity calendar with day details, recurring-task progress grouped by series ID, explicit incomplete-history indicators.
+- Saved period, section expansion and window size; optional backup of `myday-ui.json` only. The reminder database remains in AppShelf.
+- Existing Today task operations remain available. Automated Windows/WPF and SQLite integration regression passed; manual desktop acceptance is pending.
+
+### Русский
+
+Для 0.2.0 Preview необходимо ядро **AppShelf 2.30.0-beta.1 или новее** (рекомендуется 2.30.0-beta.2), включённая проверка предварительных версий и разрешение чтения истории напоминаний. Стабильный выпуск MyDay остаётся 0.1.5.
+
+Статистика за неделю, месяц, три месяца и год; годовой календарь активности, детализация дня, регулярные дела, сохранение выбранного периода, раскрытия разделов и размеров окна. История хранится только в ядре. Автоматическая регрессия пройдена; ручная визуальная приёмка ещё требуется.

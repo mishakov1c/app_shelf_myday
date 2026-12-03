@@ -26,6 +26,11 @@ namespace AppShelf.MyDay
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
         private static readonly HistoryState history = new HistoryState();
+        private static readonly HistoryState dayHistory = new HistoryState();
+        private static StackPanel dayDetails;
+        private static DateTime? selectedDay;
+        private static int detailOffset;
+        private static bool HistoryBusy { get { return history.Pending!=null||dayHistory.Pending!=null; } }
         private static StackPanel historyLayout;
         private static TextBlock historyStatus;
         private static bool showingHistory;
@@ -104,8 +109,11 @@ namespace AppShelf.MyDay
                     reply.ReminderRevision=request.ReminderPage.Revision;
                     if(published) Refresh();else UpdateControls();break;
                 case "pollReminderActions": reply.ReminderAction=state.Poll(request.ReminderRevision,request.ReminderResult);UpdateControls();break;
-                case "pollReminderHistory": reply.HistoryQuery=history.Pending;break;
-                case "deliverReminderHistory": history.Accept(request.HistoryResult);RenderHistoryStatus();break;
+                case "pollReminderHistory": reply.HistoryQuery=history.Pending??dayHistory.Pending;break;
+                case "deliverReminderHistory":
+                    if(history.Pending!=null){history.Accept(request.HistoryResult);RenderHistoryStatus();}
+                    else {dayHistory.Accept(request.HistoryResult);UpdatePeriodControls();RenderDayDetails();}
+                    break;
                 default:throw new InvalidOperationException();
             }
         }
@@ -177,7 +185,7 @@ namespace AppShelf.MyDay
             skippedSection=new Expander {Header=T("Пропущенные","Skipped"),Foreground=PluginTheme.Secondary,
                 Content=skipped,IsExpanded=false,Margin=new Thickness(0,16,0,0)};
             AutomationProperties.SetName(skippedSection,T("Пропущенные","Skipped"));body.Children.Add(skippedSection);
-            window.Closed+=delegate {showingHistory=false;historyLayout=null;historyStatus=null;statisticsBody=null;periodLabel=null;weekButton=null;monthButton=null;quarterButton=null;yearButton=null;previousPeriod=null;nextPeriod=null;refreshPeriod=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
+            window.Closed+=delegate {showingHistory=false;historyLayout=null;historyStatus=null;statisticsBody=null;dayDetails=null;selectedDay=null;periodLabel=null;weekButton=null;monthButton=null;quarterButton=null;yearButton=null;previousPeriod=null;nextPeriod=null;refreshPeriod=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
             Refresh();window.Show();
         }
 
@@ -191,7 +199,7 @@ namespace AppShelf.MyDay
             Button[] buttons={weekButton,monthButton,quarterButton,yearButton};
             for(int i=0;i<buttons.Length;i++){
                 int mode=i;Button b=buttons[i];b.Margin=new Thickness(0,0,6,4);
-                b.Click+=delegate {if(history.Pending==null){period.Select(mode,DateTime.Today);RequestStatistics();}};
+                b.Click+=delegate {if(!HistoryBusy){period.Select(mode,DateTime.Today);RequestStatistics();}};
                 modes.Children.Add(b);
             }
             panel.Children.Add(modes);
@@ -203,17 +211,23 @@ namespace AppShelf.MyDay
             foreach(Button b in new[]{previousPeriod,nextPeriod,refreshPeriod})b.Margin=new Thickness(0,0,6,4);
             periodLabel.Margin=new Thickness(4,0,10,4);
             navigation.Children.Add(previousPeriod);navigation.Children.Add(periodLabel);navigation.Children.Add(nextPeriod);navigation.Children.Add(refreshPeriod);
-            previousPeriod.Click+=delegate {if(history.Pending==null){period.Move(-1,DateTime.Today);RequestStatistics();}};
-            nextPeriod.Click+=delegate {if(history.Pending==null){period.Move(1,DateTime.Today);RequestStatistics();}};
+            previousPeriod.Click+=delegate {if(!HistoryBusy){period.Move(-1,DateTime.Today);RequestStatistics();}};
+            nextPeriod.Click+=delegate {if(!HistoryBusy){period.Move(1,DateTime.Today);RequestStatistics();}};
             refreshPeriod.Click+=delegate {RequestStatistics();};
             panel.Children.Add(navigation);
             historyStatus=Label("",13,true);historyStatus.Margin=new Thickness(0,0,0,10);panel.Children.Add(historyStatus);
             statisticsBody=new StackPanel();panel.Children.Add(statisticsBody);
+            dayDetails=new StackPanel {Visibility=Visibility.Collapsed,Margin=new Thickness(0,14,0,0)};
+            panel.Children.Add(dayDetails);
         }
 
         private static void RequestStatistics()
         {
-            if(history.Pending==null)history.Begin(period.From,period.Until);
+            if(!HistoryBusy){
+                selectedDay=null;detailOffset=0;
+                if(dayDetails!=null){dayDetails.Children.Clear();dayDetails.Visibility=Visibility.Collapsed;}
+                history.Begin(period.From,period.Until);
+            }
             RenderHistoryStatus();
         }
 
@@ -237,10 +251,10 @@ namespace AppShelf.MyDay
             bar.Children.Add(good);Grid.SetColumn(missed,1);bar.Children.Add(missed);return bar;
         }
 
-        private static void RenderHistoryStatus()
+        private static void UpdatePeriodControls()
         {
-            if(window==null||!showingHistory||historyStatus==null)return;
-            bool ready=history.Pending==null;
+            if(window==null||periodLabel==null)return;
+            bool ready=!HistoryBusy;
             CultureInfo culture=CultureInfo.GetCultureInfo(ru?"ru-RU":"en-US");
             periodLabel.Text=period.Label(culture);
             Button[] modes={weekButton,monthButton,quarterButton,yearButton};
@@ -251,6 +265,14 @@ namespace AppShelf.MyDay
             }
             previousPeriod.IsEnabled=refreshPeriod.IsEnabled=ready;
             nextPeriod.IsEnabled=ready&&period.CanMoveNext(DateTime.Today);
+        }
+
+        private static void RenderHistoryStatus()
+        {
+            if(window==null||!showingHistory||historyStatus==null)return;
+            UpdatePeriodControls();
+            bool ready=history.Pending==null;
+            CultureInfo culture=CultureInfo.GetCultureInfo(ru?"ru-RU":"en-US");
             statisticsBody.Children.Clear();
             if(!ready){historyStatus.Text=T("Загрузка статистики…","Loading statistics…");return;}
             PluginHistoryResult result=history.Result;
@@ -356,9 +378,14 @@ namespace AppShelf.MyDay
                 string tip=day.ToString("dd MMM yyyy",culture)+"\n"+T("Выполнено: ","Completed: ")+done+
                     T("; Пропущено: ","; Skipped: ")+skipped+
                     (pct.HasValue?" · "+pct.Value.ToString("0.#",culture)+"%":"")+(note.Length==0?"":"\n"+note);
-                Border cell=new Border {Width=12,Height=12,CornerRadius=new CornerRadius(2),Background=ActivityColor(band),
-                    BorderThickness=new Thickness(1),BorderBrush=band==-3?PluginTheme.SurfaceRaised:!covered?PluginTheme.Secondary:Brushes.Transparent,
-                    ToolTip=tip};
+                DateTime chosen=day;
+                Button cell=new Button {Width=12,Height=12,MinWidth=0,MinHeight=0,Padding=new Thickness(0),Margin=new Thickness(0),
+                    Background=ActivityColor(band),BorderThickness=new Thickness(1),
+                    BorderBrush=band==-3?PluginTheme.SurfaceRaised:!covered?PluginTheme.Secondary:Brushes.Transparent,
+                    ToolTip=tip,IsEnabled=band!=-3,Cursor=Cursors.Hand};
+                cell.Template=CalendarCellTemplate();
+                ToolTipService.SetShowOnDisabled(cell,true);
+                cell.Click+=delegate {OpenDay(chosen);};
                 AutomationProperties.SetName(cell,tip);
                 AutomationProperties.SetAutomationId(cell,"activity-"+key);
                 Grid.SetColumn(cell,ActivityCalendar.Column(first,day)+1);Grid.SetRow(cell,ActivityCalendar.Weekday(day)+1);
@@ -378,8 +405,95 @@ namespace AppShelf.MyDay
                 entry.Children.Add(Label(labels[i],11,true));legend.Children.Add(entry);
             }
             statisticsBody.Children.Add(legend);
-            statisticsBody.Children.Add(Label(T("Светлая рамка — неполный учёт. Наведи курсор на день для подробностей.",
-                "Light outline — incomplete coverage. Hover over a day for details."),11,true));
+            statisticsBody.Children.Add(Label(T("Светлая рамка — неполный учёт. Нажмите на день, чтобы открыть список дел.",
+                "Light outline — incomplete coverage. Select a day to see its tasks."),11,true));
+        }
+
+        private static ControlTemplate CalendarCellTemplate()
+        {
+            ControlTemplate template=new ControlTemplate(typeof(Button));
+            FrameworkElementFactory border=new FrameworkElementFactory(typeof(Border));
+            border.Name="DayCell";
+            border.SetValue(Border.CornerRadiusProperty,new CornerRadius(2));
+            foreach(var property in new[]{Border.BackgroundProperty,Border.BorderBrushProperty,Border.BorderThicknessProperty})
+                border.SetBinding(property,new System.Windows.Data.Binding(property.Name){RelativeSource=System.Windows.Data.RelativeSource.TemplatedParent});
+            template.VisualTree=border;
+            foreach(var property in new[]{UIElement.IsMouseOverProperty,UIElement.IsKeyboardFocusedProperty}){
+                Trigger trigger=new Trigger {Property=property,Value=true};
+                trigger.Setters.Add(new Setter(Border.BorderBrushProperty,PluginTheme.Accent,"DayCell"));
+                template.Triggers.Add(trigger);
+            }
+            return template;
+        }
+
+        private static void OpenDay(DateTime day)
+        {
+            if(!showingHistory||HistoryBusy||history.Result==null||day.Date>DateTime.Today)return;
+            if(!dayHistory.Begin(day.Date,day.Date.AddDays(1),null,history.Result.Revision))return;
+            selectedDay=day.Date;detailOffset=0;
+            UpdatePeriodControls();RenderDayDetails();
+        }
+
+        private static void RenderDayDetails()
+        {
+            if(window==null||!showingHistory||dayDetails==null||!selectedDay.HasValue)return;
+            DateTime day=selectedDay.Value;
+            CultureInfo culture=CultureInfo.GetCultureInfo(ru?"ru-RU":"en-US");
+            dayDetails.Children.Clear();dayDetails.Visibility=Visibility.Visible;
+            TextBlock heading=Label(day.ToString("dd MMMM yyyy",culture),18);
+            heading.FontWeight=FontWeights.SemiBold;dayDetails.Children.Add(heading);
+            AutomationProperties.SetAutomationId(heading,"day-details-heading");
+            if(dayHistory.Pending!=null){dayDetails.Children.Add(Label(T("Загрузка дел…","Loading tasks…"),13,true));dayDetails.BringIntoView();return;}
+            PluginHistoryResult page=dayHistory.Result;
+            if(page==null){
+                dayDetails.Children.Add(Label(dayHistory.Status=="stale"?
+                    T("История изменилась. Обновите статистику и выберите день снова.","History changed. Refresh statistics and select the day again."):
+                    T("Данные дня недоступны.","Day data unavailable."),13,true));
+                return;
+            }
+            TextBlock summary=Label(T("Выполнено: ","Completed: ")+page.Completed+T("; Пропущено: ","; Skipped: ")+page.Skipped,13,true);
+            dayDetails.Children.Add(summary);
+            if(!HistoryState.Covered(page,day))dayDetails.Children.Add(Label(
+                T("Учёт неполный. Показаны только известные выполненные и пропущенные дела.",
+                "Incomplete coverage. Only known completed and skipped tasks are shown."),12,true));
+            if(page.Rows.Length==0)dayDetails.Children.Add(Label(HistoryState.Covered(page,day)?
+                T("Нет учтённых дел.","No recorded tasks."):T("Нет известных записей.","No known records."),13,true));
+            foreach(var item in page.Rows){
+                StackPanel row=new StackPanel();
+                TextBlock title=Label(item.Title,14);title.TextWrapping=TextWrapping.Wrap;title.FontWeight=FontWeights.SemiBold;row.Children.Add(title);
+                TextBlock state=Label(item.Skipped?T("Пропущено","Skipped"):T("Выполнено","Completed"),12);
+                state.Foreground=item.Skipped?PluginTheme.Amber:PluginTheme.Green;row.Children.Add(state);
+                DateTime due=DateTime.ParseExact(item.DueLocal,"yyyy-MM-dd'T'HH:mm:ss",CultureInfo.InvariantCulture);
+                string meta=T("Срок: ","Due: ")+due.ToString("HH:mm",culture);
+                if(item.CompletedLocal!=null)meta+=" · "+T("Выполнено: ","Completed: ")+
+                    DateTime.ParseExact(item.CompletedLocal,"yyyy-MM-dd'T'HH:mm:ss",CultureInfo.InvariantCulture).ToString("dd.MM HH:mm",culture);
+                if(item.SkipReason!=null)meta+=" · "+(item.SkipReason=="manual"?T("Вручную","Manually"):T("День завершён","Day ended"));
+                if(item.OriginalDueLocal!=null&&item.OriginalDueLocal!=item.DueLocal)meta+=" · "+
+                    T("Первоначальный срок: ","Original due: ")+DateTime.ParseExact(item.OriginalDueLocal,"yyyy-MM-dd'T'HH:mm:ss",CultureInfo.InvariantCulture).ToString("dd.MM HH:mm",culture);
+                row.Children.Add(Label(meta,12,true));
+                dayDetails.Children.Add(new Border {Child=row,Background=PluginTheme.Surface,CornerRadius=new CornerRadius(8),
+                    Padding=new Thickness(10),Margin=new Thickness(0,6,6,0)});
+            }
+            if(page.Rows.Length>0){
+                WrapPanel paging=new WrapPanel {Margin=new Thickness(0,8,0,0)};
+                paging.Children.Add(Label((detailOffset+1)+"–"+(detailOffset+page.Rows.Length)+" / "+(page.Completed+page.Skipped),12,true));
+                if(detailOffset>0){
+                    Button first=ActionButton(T("Сначала","First page"),T("Первая страница дел","First task page"));
+                    first.Margin=new Thickness(8,0,0,0);
+                    first.Click+=delegate {OpenDay(day);};paging.Children.Add(first);
+                }
+                if(page.MoreRows){
+                    Button next=ActionButton(T("Далее","Next"),T("Следующая страница дел","Next task page"));
+                    next.Margin=new Thickness(8,0,0,0);
+                    next.Click+=delegate {
+                        if(!HistoryBusy&&dayHistory.Next(true,false)){
+                            detailOffset+=page.Rows.Length;UpdatePeriodControls();RenderDayDetails();
+                        }
+                    };paging.Children.Add(next);
+                }
+                dayDetails.Children.Add(paging);
+            }
+            dayDetails.BringIntoView();
         }
 
         private static bool CanEdit(PluginReminderRow row)

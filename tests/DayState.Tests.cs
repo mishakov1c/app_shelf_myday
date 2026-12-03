@@ -89,6 +89,10 @@ internal static class DayStateTests
             ActivityCalendar.Band(calendarResult,new DateTime(2024,1,2),new DateTime(2024,2,29),2,2)==2&&
             ActivityCalendar.Band(calendarResult,new DateTime(2024,1,2),new DateTime(2024,2,29),3,0)==3,"completion bands");
         Console.WriteLine("PASS: calendar years, leap days, weekly columns and distinct coverage states");
+        var detail=new HistoryState();
+        Assert(detail.Begin(day,day.AddDays(1),null,"7")&&detail.Pending.Revision=="7","day query bound to calendar revision");
+        Assert(!detail.Accept(new PluginHistoryResult{Sequence=detail.Pending.Sequence,Status="stale"})&&
+            detail.Result==null&&detail.Status=="stale","changed calendar revision cannot supply day detail");
         return 0;
     }
 }

@@ -143,13 +143,13 @@ namespace AppShelf.MyDay
             return DateTime.TryParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out date);
         }
         private static string Day(DateTime date) {return date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);}
-        internal bool Begin(DateTime from,DateTime until,string seriesId=null)
+        internal bool Begin(DateTime from,DateTime until,string seriesId=null,string revision=null)
         {
             if(Pending!=null || from.TimeOfDay!=TimeSpan.Zero || until.TimeOfDay!=TimeSpan.Zero ||
                 until<=from || (until-from).TotalDays>366 ||
                 (seriesId!=null&&(String.IsNullOrWhiteSpace(seriesId)||seriesId.Length>128||seriesId.IndexOf('\0')>=0)))return false;
             Result=null; Status="loading";
-            Pending=new PluginHistoryQuery {Sequence=checked(++sequence),From=Day(from),Until=Day(until),SeriesId=seriesId};
+            Pending=new PluginHistoryQuery {Sequence=checked(++sequence),From=Day(from),Until=Day(until),SeriesId=seriesId,Revision=revision};
             return true;
         }
         private PluginHistoryQuery last;

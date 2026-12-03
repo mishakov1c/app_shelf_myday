@@ -83,8 +83,16 @@ $scenario=@'
                 Assert(historyQueries==7,"Previous year did not request data");
                 Click(form,"Next period");sync();
                 Assert(historyQueries==8,"Next year did not request data");
+                if(day.AddDays(-1).Year!=day.Year){Click(form,"Previous period");sync();}
+                int beforeDetail=historyQueries;
+                var dayCell=ById(form,"activity-"+day.AddDays(-1).ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture));
+                ((System.Windows.Automation.InvokePattern)dayCell.GetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern)).Invoke();
+                System.Threading.Thread.Sleep(200);sync();
+                Assert(historyQueries==beforeDetail+1,"Calendar day did not request detail");
+                Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Historical task",System.Windows.Automation.TreeScope.Descendants)!=null,
+                    "Historical task not displayed in day details");
                 Click(form,"Today");sync();
-                Assert(historyQueries==8,"History polling continued on Today tab");
+                Assert(historyQueries==beforeDetail+1,"History polling continued on Today tab");
                 ClickTask(form,"Initial task","Complete");
                 sync();sync();
                 Assert(ReminderStore.IsTaskCompleted(Load().Reminders[0]),"UI complete did not persist");

@@ -18,6 +18,7 @@
     "reminders.write",
     "widget"
   ],
+  "backupFiles": ["myday-ui.json"],
   "update": {
     "provider": "github",
     "repository": "mishakov1c/app_shelf_myday"

@@ -242,7 +242,36 @@ $scenario=@'
                 ReminderItem custom=Load().Reminders.Find(delegate(ReminderItem item){return item.Title=="Custom weekdays";});
                 Assert(custom!=null && custom.Repeat=="custom_weekdays" && custom.RepeatWeekdays==5,"Weekday mask did not persist");
                 Console.WriteLine("PASS: editor validation and custom weekdays");
-                Console.WriteLine("TRACE MyDay UI: disable runtime"); Console.Out.Flush();
+                Console.WriteLine("TRACE MyDay UI: persist layout and restart"); Console.Out.Flush();
+                var transform=(System.Windows.Automation.TransformPattern)form.GetCurrentPattern(System.Windows.Automation.TransformPattern.Pattern);
+                transform.Resize(700,650);
+                System.Threading.Thread.Sleep(600);
+                CloseEditor(form);
+                string uiFile=Path.Combine(store.GetDataDirectory(id),"myday-ui.json");
+                Assert(File.Exists(uiFile),"UI settings file not saved");
+                Wait(runtime.SetEnabledAsync(id,false));
+                Wait(runtime.SetEnabledAsync(id,true));
+                Wait(runtime.StartBackgroundsAsync());
+                sync();
+                int beforeReopen=historyQueries;
+                Wait(runtime.InvokeAsync(id,"0.2.0","open"));
+                form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
+                Assert(form!=null,"MyDay window missing after restart");
+                Assert(Math.Abs(form.Current.BoundingRectangle.Width-700)<60&&Math.Abs(form.Current.BoundingRectangle.Height-650)<60,
+                    "Saved window dimensions not restored");
+                Assert(historyQueries==beforeReopen,"History queried on reopen before statistics");
+                var completedAfter=Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed",System.Windows.Automation.TreeScope.Descendants);
+                Assert(completedAfter!=null&&((System.Windows.Automation.ExpandCollapsePattern)completedAfter.GetCurrentPattern(
+                    System.Windows.Automation.ExpandCollapsePattern.Pattern)).Current.ExpandCollapseState==System.Windows.Automation.ExpandCollapseState.Expanded,
+                    "Completed expander not restored");
+                Click(form,"Statistics");sync();sync();
+                Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Activity calendar",System.Windows.Automation.TreeScope.Descendants)!=null,
+                    "Selected year period not restored");
+                var restoredSeries=Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Recurring tasks",System.Windows.Automation.TreeScope.Descendants);
+                Assert(restoredSeries!=null&&((System.Windows.Automation.ExpandCollapsePattern)restoredSeries.GetCurrentPattern(
+                    System.Windows.Automation.ExpandCollapsePattern.Pattern)).Current.ExpandCollapseState==System.Windows.Automation.ExpandCollapseState.Expanded,
+                    "Recurring expander not restored");
+                Console.WriteLine("PASS: UI layout persisted across plugin restart");
                 Wait(runtime.SetEnabledAsync(id,false));
                 Assert(!runtime.HasReminderReaders(),"Reader still enabled");
             }

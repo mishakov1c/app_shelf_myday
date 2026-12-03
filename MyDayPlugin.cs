@@ -47,6 +47,10 @@ namespace AppShelf.MyDay
         private static StackPanel statisticsBody;
         private static TextBlock periodLabel;
         private static Button weekButton,monthButton,quarterButton,yearButton,previousPeriod,nextPeriod,refreshPeriod;
+        private static string dataDirectory;
+        private static MyDayUiSettings uiSettings=MyDayUiSettings.Defaults();
+        private static bool restoringSeries,uiReady;
+        private static DispatcherTimer saveUiTimer;
         private static Window window;
         private static StackPanel active, done, skipped;
         private static TextBlock status, heading, activeHeading;
@@ -108,10 +112,14 @@ namespace AppShelf.MyDay
                         String.IsNullOrEmpty(request.DataDirectory) || !Path.IsPathRooted(request.DataDirectory))
                         throw new InvalidDataException("Handshake mismatch.");
                     ru=request.Locale.StartsWith("ru",StringComparison.OrdinalIgnoreCase);
+                    dataDirectory=request.DataDirectory;
+                    uiSettings=MyDayUiSettings.Load(dataDirectory,DateTime.Today);
+                    period.Restore(uiSettings,DateTime.Today);
                     reply.PluginId=Id;reply.PluginVersion=Version;
                     reply.Commands=new[]{new PluginCommand {Id="open",Label=T("Мой день","My Day")}};
                     break;
-                case "startBackground": case "ping": case "shutdown": break;
+                case "startBackground": case "ping": break;
+                case "shutdown": SaveUiSettings();break;
                 case "getWidgets": reply.Widgets=Indicator(); break;
                 case "invoke": if(request.CommandId!="open")throw new InvalidOperationException();Open();break;
                 case "syncReminders": bool published=state.Accept(request.ReminderPage);
@@ -163,10 +171,35 @@ namespace AppShelf.MyDay
             return b;
         }
 
+        private static void SaveUiSettings()
+        {
+            if(window==null||!uiReady||dataDirectory==null)return;
+            Rect bounds=window.RestoreBounds;
+            if(window.WindowState==WindowState.Normal){
+                uiSettings.Width=window.ActualWidth;uiSettings.Height=window.ActualHeight;
+            }else if(!bounds.IsEmpty){
+                uiSettings.Width=bounds.Width;uiSettings.Height=bounds.Height;
+            }
+            if(completed!=null)uiSettings.CompletedExpanded=completed.IsExpanded;
+            if(skippedSection!=null)uiSettings.SkippedExpanded=skippedSection.IsExpanded;
+            period.Capture(uiSettings,DateTime.Today);
+            uiSettings.Normalize(DateTime.Today);
+            uiSettings.Save(dataDirectory);
+        }
+
+        private static void ScheduleUiSave()
+        {
+            if(!uiReady||saveUiTimer==null)return;
+            saveUiTimer.Stop();saveUiTimer.Start();
+        }
+
         private static void Open()
         {
             if(window!=null){if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();return;}
-            window=new Window {Title=T("Мой день","My Day"),Width=560,Height=620,MinWidth=380,MinHeight=320,
+            period.Restore(uiSettings,DateTime.Today);
+            Rect work=SystemParameters.WorkArea;
+            window=new Window {Title=T("Мой день","My Day"),
+                Width=Math.Max(380,Math.Min(uiSettings.Width,work.Width)),Height=Math.Max(320,Math.Min(uiSettings.Height,work.Height)),MinWidth=380,MinHeight=320,
                 WindowStartupLocation=WindowStartupLocation.CenterScreen};
             PluginTheme.Prepare(window);
             DockPanel outer=new DockPanel {Margin=new Thickness(22,20,22,16)};window.Content=outer;
@@ -203,13 +236,20 @@ namespace AppShelf.MyDay
             active=new StackPanel();body.Children.Add(active);
             done=new StackPanel();
             completed=new Expander {Header=T("Выполненные","Completed"),Foreground=PluginTheme.Secondary,
-                Content=done,IsExpanded=false,Margin=new Thickness(0,16,0,0)};
+                Content=done,IsExpanded=uiSettings.CompletedExpanded,Margin=new Thickness(0,16,0,0)};
             AutomationProperties.SetName(completed,T("Выполненные","Completed"));body.Children.Add(completed);
             skipped=new StackPanel();
             skippedSection=new Expander {Header=T("Пропущенные","Skipped"),Foreground=PluginTheme.Secondary,
-                Content=skipped,IsExpanded=false,Margin=new Thickness(0,16,0,0)};
+                Content=skipped,IsExpanded=uiSettings.SkippedExpanded,Margin=new Thickness(0,16,0,0)};
             AutomationProperties.SetName(skippedSection,T("Пропущенные","Skipped"));body.Children.Add(skippedSection);
-            window.Closed+=delegate {showingHistory=false;historyLayout=null;historyStatus=null;statisticsBody=null;dayDetails=null;selectedDay=null;seriesSection=null;seriesBody=null;periodLabel=null;weekButton=null;monthButton=null;quarterButton=null;yearButton=null;previousPeriod=null;nextPeriod=null;refreshPeriod=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
+            saveUiTimer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(400)};
+            saveUiTimer.Tick+=delegate {saveUiTimer.Stop();SaveUiSettings();};
+            window.Loaded+=delegate {uiReady=true;};
+            window.SizeChanged+=delegate {ScheduleUiSave();};
+            completed.Expanded+=delegate {ScheduleUiSave();};completed.Collapsed+=delegate {ScheduleUiSave();};
+            skippedSection.Expanded+=delegate {ScheduleUiSave();};skippedSection.Collapsed+=delegate {ScheduleUiSave();};
+            window.Closing+=delegate {if(saveUiTimer!=null)saveUiTimer.Stop();SaveUiSettings();};
+            window.Closed+=delegate {uiReady=false;if(saveUiTimer!=null)saveUiTimer.Stop();saveUiTimer=null;showingHistory=false;historyLayout=null;historyStatus=null;statisticsBody=null;dayDetails=null;selectedDay=null;seriesSection=null;seriesBody=null;periodLabel=null;weekButton=null;monthButton=null;quarterButton=null;yearButton=null;previousPeriod=null;nextPeriod=null;refreshPeriod=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
             Refresh();window.Show();
         }
 
@@ -247,7 +287,8 @@ namespace AppShelf.MyDay
             seriesSection=new Expander {Header=T("Регулярные дела","Recurring tasks"),Foreground=PluginTheme.Secondary,
                 Content=seriesBody,IsExpanded=false,IsEnabled=false,Margin=new Thickness(0,16,0,0)};
             AutomationProperties.SetName(seriesSection,T("Регулярные дела","Recurring tasks"));
-            seriesSection.Expanded+=delegate {OpenSeries();};
+            seriesSection.Expanded+=delegate {if(!restoringSeries){uiSettings.SeriesExpanded=true;ScheduleUiSave();OpenSeries();}};
+            seriesSection.Collapsed+=delegate {if(!restoringSeries){uiSettings.SeriesExpanded=false;ScheduleUiSave();}};
             panel.Children.Add(seriesSection);
         }
 
@@ -257,9 +298,14 @@ namespace AppShelf.MyDay
                 selectedDay=null;detailOffset=0;
                 seriesOffset=0;seriesStale=false;resolvingSeries=null;
                 seriesNames.Clear();attemptedSeriesNames.Clear();
-                if(seriesSection!=null){seriesSection.IsExpanded=false;seriesSection.IsEnabled=false;seriesBody.Children.Clear();}
+                if(seriesSection!=null){
+                    restoringSeries=true;
+                    try{seriesSection.IsExpanded=false;seriesSection.IsEnabled=false;seriesBody.Children.Clear();}
+                    finally{restoringSeries=false;}
+                }
                 if(dayDetails!=null){dayDetails.Children.Clear();dayDetails.Visibility=Visibility.Collapsed;}
                 history.Begin(period.From,period.Until);
+                ScheduleUiSave();
             }
             RenderHistoryStatus();
         }
@@ -296,7 +342,8 @@ namespace AppShelf.MyDay
                 modes[i].Background=period.Mode==i?PluginTheme.SurfaceHover:PluginTheme.SurfaceRaised;
                 modes[i].BorderBrush=period.Mode==i?PluginTheme.Accent:PluginTheme.BorderColor;
             }
-            previousPeriod.IsEnabled=refreshPeriod.IsEnabled=ready;
+            previousPeriod.IsEnabled=ready&&period.CanMovePrevious;
+            refreshPeriod.IsEnabled=ready;
             nextPeriod.IsEnabled=ready&&period.CanMoveNext(DateTime.Today);
             if(seriesSection!=null)seriesSection.IsEnabled=history.Result!=null&&
                 (seriesSection.IsExpanded||ready);
@@ -331,7 +378,7 @@ namespace AppShelf.MyDay
                     "Coverage is incomplete: known closed tasks only. Today is not yet closed."),12,true);
                 warning.TextWrapping=TextWrapping.Wrap;warning.Margin=new Thickness(0,0,0,12);statisticsBody.Children.Add(warning);
             }
-            if(period.Mode==3){RenderActivityCalendar(result,culture);return;}
+            if(period.Mode==3){RenderActivityCalendar(result,culture);RestoreSeries();return;}
             TextBlock heading=Label(T("По дням","By day"),16);heading.FontWeight=FontWeights.SemiBold;statisticsBody.Children.Add(heading);
             statisticsBody.Children.Add(Label(T("Зелёный — выполнено · янтарный — пропущено · серый — неполный учёт",
                 "Green — completed · amber — skipped · grey — incomplete coverage"),11,true));
@@ -363,6 +410,7 @@ namespace AppShelf.MyDay
             }
             statisticsBody.Children.Add(new ScrollViewer {Content=columns,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,
                 VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});
+            RestoreSeries();
         }
 
         private static Brush ActivityColor(int band)
@@ -530,6 +578,15 @@ namespace AppShelf.MyDay
                 dayDetails.Children.Add(paging);
             }
             dayDetails.BringIntoView();
+        }
+
+        private static void RestoreSeries()
+        {
+            if(!uiSettings.SeriesExpanded||HistoryBusy||seriesSection==null||seriesSection.IsExpanded)return;
+            restoringSeries=true;
+            try{seriesSection.IsExpanded=true;}
+            finally{restoringSeries=false;}
+            OpenSeries();
         }
 
         private static void OpenSeries()

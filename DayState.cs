@@ -79,6 +79,77 @@ namespace AppShelf.MyDay
         }
     }
 
+    [System.Runtime.Serialization.DataContract]
+    internal sealed class MyDayUiSettings
+    {
+        internal const string FileName="myday-ui.json";
+        [System.Runtime.Serialization.DataMember] public int Mode;
+        [System.Runtime.Serialization.DataMember] public string Anchor;
+        [System.Runtime.Serialization.DataMember] public bool CurrentPeriod;
+        [System.Runtime.Serialization.DataMember] public bool SeriesExpanded;
+        [System.Runtime.Serialization.DataMember] public bool CompletedExpanded;
+        [System.Runtime.Serialization.DataMember] public bool SkippedExpanded;
+        [System.Runtime.Serialization.DataMember] public double Width;
+        [System.Runtime.Serialization.DataMember] public double Height;
+
+        internal static MyDayUiSettings Defaults()
+        {
+            return new MyDayUiSettings{CurrentPeriod=true,Width=560,Height=620};
+        }
+
+        internal void Normalize(DateTime today)
+        {
+            DateTime anchor;
+            if(Mode<0||Mode>3)Mode=0;
+            if(CurrentPeriod||!HistoryState.Date(Anchor,out anchor)||anchor.Year<1900||anchor>today.Date){
+                CurrentPeriod=true;Anchor=today.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+            }
+            Width=Dimension(Width,380,560);
+            Height=Dimension(Height,320,620);
+        }
+
+        private static double Dimension(double value,double minimum,double fallback)
+        {
+            return Double.IsNaN(value)||Double.IsInfinity(value)||value<minimum||value>8192?fallback:value;
+        }
+
+        internal static MyDayUiSettings Load(string directory,DateTime today)
+        {
+            MyDayUiSettings value=null;
+            try {
+                string path=Path.Combine(directory,FileName);
+                if(File.Exists(path)){
+                    using(FileStream stream=File.OpenRead(path)){
+                        if(stream.Length>0&&stream.Length<=16384)value=(MyDayUiSettings)
+                            new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(MyDayUiSettings)).ReadObject(stream);
+                    }
+                }
+            } catch(IOException){} catch(UnauthorizedAccessException){} catch(System.Runtime.Serialization.SerializationException){}
+              catch(System.Xml.XmlException){} catch(ArgumentException){}
+            if(value==null)value=Defaults();
+            value.Normalize(today);return value;
+        }
+
+        internal bool Save(string directory)
+        {
+            string temp=null;
+            try {
+                Directory.CreateDirectory(directory);
+                string path=Path.Combine(directory,FileName);
+                temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+                using(FileStream stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                    new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(MyDayUiSettings)).WriteObject(stream,this);
+                    stream.Flush(true);
+                }
+                if(File.Exists(path))File.Replace(temp,path,null);
+                else File.Move(temp,path);
+                return true;
+            } catch(IOException){return false;} catch(UnauthorizedAccessException){return false;}
+              catch(System.Runtime.Serialization.SerializationException){return false;} catch(ArgumentException){return false;}
+            finally {if(temp!=null)try{File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}}
+        }
+    }
+
     internal sealed class StatisticsPeriod
     {
         internal int Mode { get; private set; } // 0: seven days; 1: calendar month; 2: three calendar months; 3: calendar year
@@ -91,6 +162,18 @@ namespace AppShelf.MyDay
             if(mode<0||mode>3)throw new ArgumentOutOfRangeException("mode");
             Mode=mode; Anchor=today.Date;
         }
+        internal void Restore(MyDayUiSettings settings,DateTime today)
+        {
+            settings.Normalize(today);Mode=settings.Mode;
+            DateTime anchor;
+            Anchor=settings.CurrentPeriod||!HistoryState.Date(settings.Anchor,out anchor)?today.Date:anchor;
+        }
+        internal void Capture(MyDayUiSettings settings,DateTime today)
+        {
+            settings.Mode=Mode;settings.Anchor=Anchor.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+            settings.CurrentPeriod=!CanMoveNext(today);
+        }
+        internal bool CanMovePrevious { get { return From.Year>1900; } }
         internal bool CanMoveNext(DateTime today)
         {
             return Mode==0?Anchor<today.Date: Mode==3?Anchor.Year<today.Year: new DateTime(Anchor.Year,Anchor.Month,1)<new DateTime(today.Year,today.Month,1);
@@ -98,7 +181,7 @@ namespace AppShelf.MyDay
         internal void Move(int direction,DateTime today)
         {
             if(direction!=-1&&direction!=1)throw new ArgumentOutOfRangeException("direction");
-            if(direction>0&&!CanMoveNext(today))return;
+            if((direction>0&&!CanMoveNext(today))||(direction<0&&!CanMovePrevious))return;
             DateTime next=Mode==0?Anchor.AddDays(direction*7):Anchor.AddMonths(direction*(Mode==3?12:Mode==2?3:1));
             Anchor=next>today.Date?today.Date:next;
         }

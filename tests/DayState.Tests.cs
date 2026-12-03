@@ -101,6 +101,25 @@ internal static class DayStateTests
             new PluginHistoryRow {Title="Independent"}}};
         SeriesStatistics.RememberNames(names,namePage);
         Assert(names.Count==2&&names["series-a"]=="Same"&&names["series-b"]=="Same","series identity independent of title");
+        string uiDir=Path.Combine(Path.GetTempPath(),"MyDayUi-"+Guid.NewGuid().ToString("N"));
+        try {
+            DateTime today=new DateTime(2026,12,4);
+            var settings=MyDayUiSettings.Load(uiDir,today);
+            Assert(settings.Width==560&&settings.CurrentPeriod,"missing settings use defaults");
+            period.Restore(settings,today);period.Select(3,today);period.Move(-1,today);
+            period.Capture(settings,today);settings.SeriesExpanded=true;settings.CompletedExpanded=true;settings.Width=777;
+            Assert(settings.Save(uiDir),"settings saved");
+            var loaded=MyDayUiSettings.Load(uiDir,today.AddDays(1));
+            period.Restore(loaded,today.AddDays(1));
+            Assert(period.Mode==3&&period.Anchor.Year==2025&&loaded.SeriesExpanded&&loaded.CompletedExpanded&&loaded.Width==777,"historical period and layout roundtrip");
+            period.Select(0,today);period.Capture(loaded,today);Assert(loaded.Save(uiDir),"atomic settings replacement");
+            period.Restore(MyDayUiSettings.Load(uiDir,today.AddDays(1)),today.AddDays(1));
+            Assert(period.Anchor==today.AddDays(1),"current period advances on reopen");
+            File.WriteAllText(Path.Combine(uiDir,MyDayUiSettings.FileName),"not json");
+            Assert(MyDayUiSettings.Load(uiDir,today).Width==560,"corrupt settings fallback");
+            Assert(Directory.GetFiles(uiDir).Length==1,"temporary settings file cleaned");
+        } finally {if(Directory.Exists(uiDir))Directory.Delete(uiDir,true);}
+        Console.WriteLine("PASS: settings defaults, atomic roundtrip, historical/current anchor and corrupt fallback");
         return 0;
     }
 }

@@ -37,7 +37,7 @@ Redesigned Today/Statistics tabs, compact segmented period selector and icon-bas
 Обновлены вкладки «Сегодня / Статистика», переключатель периодов и компактная панель навигации с иконкой обновления. Логика напоминаний и статистики не изменена. Требования к ядру прежние.
 
 
-## 0.2.2 Preview (planned)
+## 0.2.2 Preview
 
 Optional daily automatic opening in plugin settings: disabled by default, local time, optional catch-up after missed time, at most once a day, manual opening suppresses the automatic opening. Requires the host and a complete current-day snapshot; does not wake the PC or launch AppShelf. Desktop acceptance pending.
 

@@ -75,7 +75,7 @@ $scenario=@'
                 };
                 Console.WriteLine("TRACE MyDay UI: initial sync and open MyDay"); Console.Out.Flush();
                 sync();
-                Wait(runtime.InvokeAsync(id,"0.2.1","open"));
+                Wait(runtime.InvokeAsync(id,"0.2.2","open"));
                 System.Windows.Automation.AutomationElement desktop=System.Windows.Automation.AutomationElement.RootElement;
                 System.Windows.Automation.AutomationElement form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing");
@@ -261,7 +261,7 @@ $scenario=@'
                 Assert(custom!=null && custom.Repeat=="custom_weekdays" && custom.RepeatWeekdays==5,"Weekday mask did not persist");
                 Console.WriteLine("PASS: editor validation and custom weekdays");
                 Console.WriteLine("TRACE MyDay UI: automatic opening settings"); Console.Out.Flush();
-                Wait(runtime.OpenSettingsAsync(id,"0.2.1"));
+                Wait(runtime.OpenSettingsAsync(id,"0.2.2"));
                 var settingsForm=FindEditor(desktop,form,"My Day settings");
                 Assert(settingsForm!=null,"MyDay settings window missing");
                 var enableAuto=ById(settingsForm,"AutoOpenEnabled");
@@ -285,7 +285,7 @@ $scenario=@'
                 Wait(runtime.StartBackgroundsAsync());
                 sync();
                 int beforeReopen=historyQueries;
-                Wait(runtime.InvokeAsync(id,"0.2.1","open"));
+                Wait(runtime.InvokeAsync(id,"0.2.2","open"));
                 form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing after restart");
                 Assert(Math.Abs(form.Current.BoundingRectangle.Width-700)<60&&Math.Abs(form.Current.BoundingRectangle.Height-650)<60,
@@ -442,5 +442,5 @@ $fixture=$fixture.Replace($marker,$scenario+$marker)
 $fixture=$fixture.Replace("'WPF\PresentationCore.dll','WPF\PresentationFramework.dll'","'WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationClient.dll','WPF\UIAutomationTypes.dll'")
 $fixture=$fixture.Replace(".GetMethod('Run').Invoke(", ".GetMethod('MyDayWriteback').Invoke(")
 $env:MYDAY_TEST_HOST=[IO.Path]::GetFullPath($HostSourceDirectory)
-$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.2.1.asplugin'
+$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.2.2.asplugin'
 try { & ([scriptblock]::Create($fixture)) } finally { Remove-Item Env:MYDAY_TEST_HOST,Env:MYDAY_TEST_PACKAGE -ErrorAction SilentlyContinue }

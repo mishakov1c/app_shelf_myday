@@ -35,3 +35,10 @@ Requires AppShelf **2.30.0-beta.1 or newer** with the `reminders.history` capabi
 Redesigned Today/Statistics tabs, compact segmented period selector and icon-based date navigation and refresh. Existing reminder and statistics logic is unchanged. The new toolbar has automated selection and minimum-width regression coverage. Visual acceptance on a real desktop is pending.
 
 Обновлены вкладки «Сегодня / Статистика», переключатель периодов и компактная панель навигации с иконкой обновления. Логика напоминаний и статистики не изменена. Требования к ядру прежние.
+
+
+## 0.2.2 Preview (planned)
+
+Optional daily automatic opening in plugin settings: disabled by default, local time, optional catch-up after missed time, at most once a day, manual opening suppresses the automatic opening. Requires the host and a complete current-day snapshot; does not wake the PC or launch AppShelf. Desktop acceptance pending.
+
+Опциональное автооткрытие «Моего дня» в настройках плагина. По умолчанию отключено; локальное время, опциональное открытие после пропуска, не более одного раза в сутки. Ручное открытие отменяет автоматическое. Требуется запущенное ядро и актуальный снимок дня. Ручная приёмка ещё не выполнена.

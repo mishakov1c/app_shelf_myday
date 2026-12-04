@@ -303,6 +303,36 @@ $scenario=@'
                     System.Windows.Automation.ExpandCollapsePattern.Pattern)).Current.ExpandCollapseState==System.Windows.Automation.ExpandCollapseState.Expanded,
                     "Recurring expander not restored");
                 Console.WriteLine("PASS: UI layout persisted across plugin restart");
+                CloseEditor(form);
+                Wait(runtime.SetEnabledAsync(id,false));
+                // Isolated fixture: overdue enabled schedule, no manual opening stamp.
+                // Never alter the system clock or the real user profile.
+                File.WriteAllText(uiFile,"{\"AutoOpenEnabled\":true,\"AutoOpenMinute\":0,\"AutoOpenAfterMissedTime\":true,\"Width\":560,\"Height\":620}");
+                Wait(runtime.SetEnabledAsync(id,true));
+                Wait(runtime.StartBackgroundsAsync());
+                Assert(Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children)==null,
+                    "Auto opening before current snapshot");
+                sync();
+                DateTime autoDeadline=DateTime.UtcNow.AddSeconds(25);
+                do {
+                    form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
+                }while(form==null&&DateTime.UtcNow<autoDeadline);
+                Assert(form!=null,"Scheduled opening did not show a real window");
+                Assert(ById(form,"tab-today").Current.ItemStatus=="Selected","Automatic opening must show Today");
+                string openedStamp="\"LastOpenedLocalDay\":\""+DateTime.Today.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture)+"\"";
+                Assert(File.ReadAllText(uiFile).Contains(openedStamp),"Automatic opening stamp not persisted");
+                CloseEditor(form);
+                System.Threading.Thread.Sleep(11000);
+                Assert(Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children)==null,
+                    "Automatic window reopened on same day");
+                Wait(runtime.SetEnabledAsync(id,false));
+                Wait(runtime.SetEnabledAsync(id,true));
+                Wait(runtime.StartBackgroundsAsync());
+                sync();
+                System.Threading.Thread.Sleep(11000);
+                Assert(Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children)==null,
+                    "Automatic window reopened after same-day restart");
+                Console.WriteLine("PASS: actual auto opening after snapshot, persisted stamp, no repeats or restart duplicate");
                 Wait(runtime.SetEnabledAsync(id,false));
                 Assert(!runtime.HasReminderReaders(),"Reader still enabled");
             }

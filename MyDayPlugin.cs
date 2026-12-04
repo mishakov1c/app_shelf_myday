@@ -51,6 +51,9 @@ namespace AppShelf.MyDay
         private static MyDayUiSettings uiSettings=MyDayUiSettings.Defaults();
         private static bool restoringSeries,uiReady;
         private static DispatcherTimer saveUiTimer;
+        private static DispatcherTimer autoOpenTimer;
+        private static readonly AutoOpenSchedule autoOpenSchedule=new AutoOpenSchedule();
+        private static Window settingsWindow;
         private static Window window;
         private static StackPanel active, done, skipped;
         private static TextBlock status, heading, activeHeading;
@@ -118,8 +121,12 @@ namespace AppShelf.MyDay
                     reply.PluginId=Id;reply.PluginVersion=Version;
                     reply.Commands=new[]{new PluginCommand {Id="open",Label=T("Мой день","My Day")}};
                     break;
-                case "startBackground": case "ping": break;
-                case "shutdown": SaveUiSettings();break;
+                case "startBackground": StartAutoOpen();break;
+                case "ping": break;
+                case "settings": OpenSettings();break;
+                case "shutdown":
+                    if(autoOpenTimer!=null)autoOpenTimer.Stop();
+                    SaveUiSettings();break;
                 case "getWidgets": reply.Widgets=Indicator(); break;
                 case "invoke": if(request.CommandId!="open")throw new InvalidOperationException();Open();break;
                 case "syncReminders": bool published=state.Accept(request.ReminderPage);
@@ -193,9 +200,97 @@ namespace AppShelf.MyDay
             saveUiTimer.Stop();saveUiTimer.Start();
         }
 
-        private static void Open()
+        private static void StartAutoOpen()
         {
-            if(window!=null){if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();return;}
+            if(autoOpenTimer!=null)return;
+            autoOpenTimer=new DispatcherTimer(DispatcherPriority.Background) {Interval=TimeSpan.FromSeconds(10)};
+            autoOpenTimer.Tick+=delegate { CheckAutoOpen(); };
+            autoOpenTimer.Start();
+            CheckAutoOpen();
+        }
+
+        private static void CheckAutoOpen()
+        {
+            // Wait for a complete current-day snapshot; do not open an empty or
+            // stale view during startup or the midnight synchronization.
+            DateTime now=DateTime.Now;
+            bool due=autoOpenSchedule.IsDue(uiSettings,now);
+            if(!due||!state.Available||state.Date!=now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture))return;
+            // Reserve the day before showing a window. Fail closed if the stamp
+            // cannot be persisted, so a restart cannot cause repeated popups.
+            string previous=uiSettings.LastOpenedLocalDay;
+            AutoOpenSchedule.MarkOpened(uiSettings,now);
+            if(!uiSettings.Save(dataDirectory)){uiSettings.LastOpenedLocalDay=previous;return;}
+            Open(false);
+        }
+
+        private static void RecordManualOpening()
+        {
+            string day=DateTime.Now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+            if(uiSettings.LastOpenedLocalDay==day)return;
+            AutoOpenSchedule.MarkOpened(uiSettings,DateTime.Now);
+            uiSettings.Save(dataDirectory);
+        }
+
+        private static void OpenSettings()
+        {
+            if(settingsWindow!=null){
+                if(settingsWindow.WindowState==WindowState.Minimized)settingsWindow.WindowState=WindowState.Normal;
+                settingsWindow.Activate();return;
+            }
+            uiSettings.Normalize(DateTime.Today);
+            Window form=new Window {Title=T("Настройки — Мой день","My Day settings"),Width=440,MinWidth=360,
+                SizeToContent=SizeToContent.Height,WindowStartupLocation=window==null?WindowStartupLocation.CenterScreen:WindowStartupLocation.CenterOwner};
+            if(window!=null)form.Owner=window;
+            PluginTheme.Prepare(form);settingsWindow=form;
+            StackPanel panel=new StackPanel {Margin=new Thickness(22)};form.Content=panel;
+            TextBlock caption=Label(T("Автоматическое открытие","Automatic opening"),20);caption.FontWeight=FontWeights.SemiBold;caption.Margin=new Thickness(0,0,0,14);panel.Children.Add(caption);
+            CheckBox enabled=new CheckBox {Content=T("Открывать «Мой день» автоматически","Open My Day automatically"),
+                IsChecked=uiSettings.AutoOpenEnabled,Margin=new Thickness(0,0,0,12)};
+            AutomationProperties.SetAutomationId(enabled,"AutoOpenEnabled");panel.Children.Add(enabled);
+            panel.Children.Add(Label(T("Время открытия","Opening time"),13,true));
+            MyDayTimePicker clock=new MyDayTimePicker(DateTime.Today.AddMinutes(uiSettings.AutoOpenMinute.Value),ru){Margin=new Thickness(0,4,0,12)};
+            AutomationProperties.SetAutomationId(clock,"AutoOpenTime");panel.Children.Add(clock);
+            CheckBox late=new CheckBox {Content=T("Открывать после пропущенного времени","Open after missed time"),
+                IsChecked=uiSettings.AutoOpenAfterMissedTime,Margin=new Thickness(0,0,0,12)};
+            AutomationProperties.SetAutomationId(late,"AutoOpenAfterMissedTime");panel.Children.Add(late);
+            TextBlock description=Label(T("Не более одного автоматического открытия в сутки. Ручное открытие отменяет повторное. Не пробуждает компьютер и не запускает AppShelf.",
+                "At most one automatic opening per day. Manual opening prevents a repeat. Does not wake the computer or launch AppShelf."),12,true);
+            description.TextWrapping=TextWrapping.Wrap;panel.Children.Add(description);
+            Action update=delegate {clock.IsEnabled=late.IsEnabled=enabled.IsChecked==true;};
+            enabled.Checked+=delegate{update();};enabled.Unchecked+=delegate{update();};update();
+            TextBlock error=Label("",12);error.Foreground=PluginTheme.Amber;error.TextWrapping=TextWrapping.Wrap;panel.Children.Add(error);
+            DockPanel footer=new DockPanel {Margin=new Thickness(0,14,0,0)};
+            Button cancel=ActionButton(T("Отмена","Cancel"),T("Отмена","Cancel"));
+            cancel.Click+=delegate{form.Close();};DockPanel.SetDock(cancel,Dock.Right);footer.Children.Add(cancel);
+            Button save=ActionButton(T("Сохранить","Save"),T("Сохранить","Save"),true);save.IsDefault=true;save.Margin=new Thickness(0,0,10,0);footer.Children.Add(save);panel.Children.Add(footer);
+            save.Click+=delegate {
+                TimeSpan chosen;
+                if(!clock.TryGetTime(out chosen)){error.Text=T("Укажите корректное время.","Choose a valid time.");return;}
+                bool oldEnabled=uiSettings.AutoOpenEnabled;int? oldMinute=uiSettings.AutoOpenMinute;bool? oldLate=uiSettings.AutoOpenAfterMissedTime;
+                uiSettings.AutoOpenEnabled=enabled.IsChecked==true;
+                uiSettings.AutoOpenMinute=(int)chosen.TotalMinutes;
+                uiSettings.AutoOpenAfterMissedTime=late.IsChecked==true;
+                if(!uiSettings.Save(dataDirectory)){
+                    uiSettings.AutoOpenEnabled=oldEnabled;uiSettings.AutoOpenMinute=oldMinute;uiSettings.AutoOpenAfterMissedTime=oldLate;
+                    error.Text=T("Не удалось сохранить настройки.","Could not save settings.");return;
+                }
+                form.Close();
+                if(autoOpenTimer!=null)CheckAutoOpen();
+            };
+            form.Closed+=delegate {settingsWindow=null;};form.Show();
+        }
+
+        private static void Open(bool manual=true)
+        {
+            if(window!=null){
+                if(manual){
+                    RecordManualOpening();
+                    if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;
+                    window.Activate();
+                }
+                return;
+            }
             period.Restore(uiSettings,DateTime.Today);
             Rect work=SystemParameters.WorkArea;
             window=new Window {Title=T("Мой день","My Day"),
@@ -260,7 +355,9 @@ namespace AppShelf.MyDay
             skippedSection.Expanded+=delegate {ScheduleUiSave();};skippedSection.Collapsed+=delegate {ScheduleUiSave();};
             window.Closing+=delegate {if(saveUiTimer!=null)saveUiTimer.Stop();SaveUiSettings();};
             window.Closed+=delegate {uiReady=false;if(saveUiTimer!=null)saveUiTimer.Stop();saveUiTimer=null;showingHistory=false;historyLayout=null;historyStatus=null;statisticsBody=null;dayDetails=null;selectedDay=null;seriesSection=null;seriesBody=null;periodLabel=null;weekButton=null;monthButton=null;quarterButton=null;yearButton=null;previousPeriod=null;nextPeriod=null;refreshPeriod=null;window=null;active=null;done=null;skipped=null;skippedSection=null;status=null;heading=null;activeHeading=null;completed=null;create=null;taskActions.Clear();menuActions.Clear();renderedRevision=null;renderedDate=null;};
+            window.ShowActivated=manual;
             Refresh();window.Show();
+            if(manual)RecordManualOpening();
         }
 
         private static Button PeriodAction(string geometry,string name)

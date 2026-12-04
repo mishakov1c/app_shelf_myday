@@ -260,6 +260,19 @@ $scenario=@'
                 ReminderItem custom=Load().Reminders.Find(delegate(ReminderItem item){return item.Title=="Custom weekdays";});
                 Assert(custom!=null && custom.Repeat=="custom_weekdays" && custom.RepeatWeekdays==5,"Weekday mask did not persist");
                 Console.WriteLine("PASS: editor validation and custom weekdays");
+                Console.WriteLine("TRACE MyDay UI: automatic opening settings"); Console.Out.Flush();
+                Wait(runtime.OpenSettingsAsync(id,"0.2.1"));
+                var settingsForm=FindEditor(desktop,form,"My Day settings");
+                Assert(settingsForm!=null,"MyDay settings window missing");
+                var enableAuto=ById(settingsForm,"AutoOpenEnabled");
+                Assert(((System.Windows.Automation.TogglePattern)enableAuto.GetCurrentPattern(System.Windows.Automation.TogglePattern.Pattern)).Current.ToggleState==System.Windows.Automation.ToggleState.Off,
+                    "Auto opening must be disabled by default");
+                Toggle(settingsForm,"AutoOpenEnabled");
+                SetValue(settingsForm,"ReminderHours","08");SetValue(settingsForm,"ReminderMinutes","15");
+                Click(settingsForm,"Save");
+                string autoFile=Path.Combine(store.GetDataDirectory(id),"myday-ui.json");
+                Assert(File.Exists(autoFile)&&File.ReadAllText(autoFile).Contains("\u0022AutoOpenMinute\u0022:495"),"Auto opening settings not persisted");
+                Console.WriteLine("PASS: auto-open settings, default disabled, time persisted");
                 Console.WriteLine("TRACE MyDay UI: persist layout and restart"); Console.Out.Flush();
                 var transform=(System.Windows.Automation.TransformPattern)form.GetCurrentPattern(System.Windows.Automation.TransformPattern.Pattern);
                 transform.Resize(700,650);

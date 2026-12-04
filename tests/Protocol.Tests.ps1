@@ -48,6 +48,7 @@ try {
     }
     $hello=Exchange 'hello' @{pluginId='appshelf.myday';pluginVersion='0.2.1';locale='en-US';dataDirectory=$stage}
     Assert ($hello.ok -and $hello.commands[0].label -eq 'My Day') 'English handshake'
+    Assert ($manifest.capabilities -contains 'settings') 'Settings capability missing'
     Assert ((Exchange 'startBackground' @{}).ok) 'Background'
     $day=[DateTime]::Now.ToString('yyyy-MM-dd')
     $rows=@(0..16 | ForEach-Object {@{id="r$_";title="Task $_";dueLocal=$day+'T12:00:00';repeat='once';completed=$false;scheduled=$true}})

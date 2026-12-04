@@ -5,7 +5,7 @@
   "name": "Мой день",
   "nameRu": "Мой день",
   "nameEn": "My Day",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "entryPoint": "bin/MyDayPlugin.exe",
   "description": "Дела и напоминания текущего дня / Today's reminders and tasks",
   "publisher": "AppShelf",

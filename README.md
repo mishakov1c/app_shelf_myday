@@ -42,3 +42,10 @@ Redesigned Today/Statistics tabs, compact segmented period selector and icon-bas
 Optional daily automatic opening in plugin settings: disabled by default, local time, optional catch-up after missed time, at most once a day, manual opening suppresses the automatic opening. Requires the host and a complete current-day snapshot; does not wake the PC or launch AppShelf. Desktop acceptance pending.
 
 Опциональное автооткрытие «Моего дня» в настройках плагина. По умолчанию отключено; локальное время, опциональное открытие после пропуска, не более одного раза в сутки. Ручное открытие отменяет автоматическое. Требуется запущенное ядро и актуальный снимок дня. Ручная приёмка ещё не выполнена.
+
+
+## 0.2.3 Stable candidate
+
+Includes statistics, redesigned navigation and optional daily automatic opening from 0.2.2 Preview. Intended for AppShelf 2.30.0 stable; widgets are deferred. Stable publication requires separate approval.
+
+Включает статистику, обновлённую навигацию и опциональное ежедневное автооткрытие из 0.2.2 Preview. Целевое ядро — AppShelf 2.30.0 Stable. Виджеты отложены.

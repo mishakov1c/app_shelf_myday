@@ -91,6 +91,11 @@ namespace AppShelf.MyDay
         [System.Runtime.Serialization.DataMember] public bool SkippedExpanded;
         [System.Runtime.Serialization.DataMember] public double Width;
         [System.Runtime.Serialization.DataMember] public double Height;
+        // Nullable settings distinguish missing legacy fields from explicit choices.
+        [System.Runtime.Serialization.DataMember(EmitDefaultValue=false)] public bool AutoOpenEnabled;
+        [System.Runtime.Serialization.DataMember(EmitDefaultValue=false)] public int? AutoOpenMinute;
+        [System.Runtime.Serialization.DataMember(EmitDefaultValue=false)] public bool? AutoOpenAfterMissedTime;
+        [System.Runtime.Serialization.DataMember(EmitDefaultValue=false)] public string LastOpenedLocalDay;
 
         internal static MyDayUiSettings Defaults()
         {
@@ -106,6 +111,10 @@ namespace AppShelf.MyDay
             }
             Width=Dimension(Width,380,560);
             Height=Dimension(Height,320,620);
+            if(!AutoOpenMinute.HasValue||AutoOpenMinute.Value<0||AutoOpenMinute.Value>=1440)AutoOpenMinute=540;
+            if(!AutoOpenAfterMissedTime.HasValue)AutoOpenAfterMissedTime=true;
+            DateTime opened;
+            if(!HistoryState.Date(LastOpenedLocalDay,out opened)||opened.Date>today.Date)LastOpenedLocalDay=null;
         }
 
         private static double Dimension(double value,double minimum,double fallback)
@@ -147,6 +156,40 @@ namespace AppShelf.MyDay
             } catch(IOException){return false;} catch(UnauthorizedAccessException){return false;}
               catch(System.Runtime.Serialization.SerializationException){return false;} catch(ArgumentException){return false;}
             finally {if(temp!=null)try{File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}}
+        }
+    }
+
+    // Pure scheduling policy. Call only while the background plugin is running.
+    // A first observation after the scheduled minute is a missed time; an
+    // already running scheduler may catch up after sleep without waking the PC.
+    internal sealed class AutoOpenSchedule
+    {
+        private DateTime? observedDay;
+        private int observedMinute=-1;
+        private bool suppressed;
+        internal bool IsDue(MyDayUiSettings settings,DateTime now)
+        {
+            if(settings==null)throw new ArgumentNullException("settings");
+            settings.Normalize(now.Date);
+            int minute=now.Hour*60+now.Minute;
+            int due=settings.AutoOpenMinute.Value;
+            if(!settings.AutoOpenEnabled){
+                observedDay=null;observedMinute=-1;suppressed=false;return false;
+            }
+            if(observedDay!=now.Date||observedMinute!=due){
+                observedDay=now.Date;observedMinute=due;
+                suppressed=minute>due&&!settings.AutoOpenAfterMissedTime.Value;
+            }
+            return !suppressed&&minute>=due&&settings.LastOpenedLocalDay!=DayKey(now);
+        }
+        internal static void MarkOpened(MyDayUiSettings settings,DateTime now)
+        {
+            if(settings==null)throw new ArgumentNullException("settings");
+            settings.LastOpenedLocalDay=DayKey(now);
+        }
+        private static string DayKey(DateTime now)
+        {
+            return now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
         }
     }
 

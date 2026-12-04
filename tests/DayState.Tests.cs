@@ -120,6 +120,41 @@ internal static class DayStateTests
             Assert(Directory.GetFiles(uiDir).Length==1,"temporary settings file cleaned");
         } finally {if(Directory.Exists(uiDir))Directory.Delete(uiDir,true);}
         Console.WriteLine("PASS: settings defaults, atomic roundtrip, historical/current anchor and corrupt fallback");
+        var auto=MyDayUiSettings.Defaults();
+        var schedule=new AutoOpenSchedule();
+        DateTime morning=new DateTime(2026,12,4,8,59,0);
+        Assert(!schedule.IsDue(auto,morning)&&!auto.AutoOpenEnabled&&auto.AutoOpenMinute==540&&auto.AutoOpenAfterMissedTime==true,"legacy defaults disabled and 09:00");
+        auto.AutoOpenEnabled=true;
+        Assert(!schedule.IsDue(auto,morning),"not yet due");
+        Assert(schedule.IsDue(auto,morning.AddMinutes(1)),"due at selected local minute");
+        AutoOpenSchedule.MarkOpened(auto,morning.AddMinutes(1));
+        Assert(!schedule.IsDue(auto,morning.AddHours(3)),"only one opening today");
+        Assert(!new AutoOpenSchedule().IsDue(auto,morning.AddHours(3)),"restart retains opened day");
+        Assert(schedule.IsDue(auto,morning.AddDays(1).AddMinutes(1)),"next local day");
+        AutoOpenSchedule.MarkOpened(auto,morning.AddDays(2));
+        Assert(!schedule.IsDue(auto,morning.AddDays(2).AddHours(1)),"manual open before due suppresses auto");
+        auto.LastOpenedLocalDay=null;auto.AutoOpenAfterMissedTime=false;
+        var late=new AutoOpenSchedule();
+        Assert(!late.IsDue(auto,morning.AddHours(2))&&!late.IsDue(auto,morning.AddHours(3)),"late launch disabled for whole day");
+        Assert(late.IsDue(auto,morning.AddDays(1).AddMinutes(1)),"following day not suppressed");
+        var resume=new AutoOpenSchedule();
+        Assert(!resume.IsDue(auto,morning)&&resume.IsDue(auto,morning.AddHours(2)),"running scheduler catches up after sleep");
+        auto.AutoOpenAfterMissedTime=true;
+        Assert(new AutoOpenSchedule().IsDue(auto,morning.AddHours(2)),"late launch allowed");
+        auto.AutoOpenMinute=1500;auto.LastOpenedLocalDay="invalid";auto.Normalize(morning.Date);
+        Assert(auto.AutoOpenMinute==540&&auto.LastOpenedLocalDay==null,"invalid time and stamp normalized");
+        auto.AutoOpenMinute=0;
+        Assert(new AutoOpenSchedule().IsDue(auto,morning.Date),"midnight valid");
+        string autoDir=Path.Combine(Path.GetTempPath(),"MyDayAuto-"+Guid.NewGuid().ToString("N"));
+        try {
+            auto.AutoOpenMinute=615;auto.AutoOpenAfterMissedTime=false;
+            AutoOpenSchedule.MarkOpened(auto,morning);
+            Assert(auto.Save(autoDir),"auto settings saved");
+            var reopened=MyDayUiSettings.Load(autoDir,morning.Date);
+            Assert(reopened.AutoOpenEnabled&&reopened.AutoOpenMinute==615&&reopened.AutoOpenAfterMissedTime==false&&
+                !new AutoOpenSchedule().IsDue(reopened,morning.AddHours(3)),"auto settings and day roundtrip");
+        }finally{if(Directory.Exists(autoDir))Directory.Delete(autoDir,true);}
+        Console.WriteLine("PASS: daily automatic opening policy, disabled, manual suppression, late launch, resume, restart and settings");
         return 0;
     }
 }

@@ -99,7 +99,7 @@ namespace AppShelf.MyDay
 
         internal static MyDayUiSettings Defaults()
         {
-            return new MyDayUiSettings{CurrentPeriod=true,Width=560,Height=620};
+            return new MyDayUiSettings{CurrentPeriod=true,Width=560,Height=620,AutoOpenEnabled=false,AutoOpenMinute=540,AutoOpenAfterMissedTime=true};
         }
 
         internal void Normalize(DateTime today)

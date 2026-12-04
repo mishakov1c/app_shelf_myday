@@ -133,6 +133,43 @@ namespace AppShelf {
  </Style>
 </ResourceDictionary>".Replace("__OPEN_CALENDAR__",ru?"Открыть календарь":"Open calendar"));
         }
+ // Local templates for navigation only; ordinary task and editor buttons are unchanged.
+ internal static Button NavigationButton(string caption,bool tab)
+ {
+    Button button=new Button {Content=caption,FontSize=tab?14:12.5,FontWeight=FontWeights.Normal,
+        Foreground=Secondary,Background=System.Windows.Media.Brushes.Transparent,
+        BorderBrush=System.Windows.Media.Brushes.Transparent,BorderThickness=tab?new Thickness(0,0,0,3):new Thickness(1),
+        Padding=tab?new Thickness(14,5,14,7):new Thickness(6,4,6,4),
+        MinHeight=tab?34:30,MinWidth=0,Margin=new Thickness(0),HorizontalContentAlignment=HorizontalAlignment.Center,
+        VerticalContentAlignment=VerticalAlignment.Center};
+    var chrome=new FrameworkElementFactory(typeof(Border));
+    chrome.SetValue(Border.CornerRadiusProperty,tab?new CornerRadius(0):new CornerRadius(6));
+    chrome.SetBinding(Border.BackgroundProperty,new Binding("Background"){RelativeSource=RelativeSource.TemplatedParent});
+    chrome.SetBinding(Border.BorderBrushProperty,new Binding("BorderBrush"){RelativeSource=RelativeSource.TemplatedParent});
+    chrome.SetBinding(Border.BorderThicknessProperty,new Binding("BorderThickness"){RelativeSource=RelativeSource.TemplatedParent});
+    chrome.SetBinding(Border.PaddingProperty,new Binding("Padding"){RelativeSource=RelativeSource.TemplatedParent});
+    var content=new FrameworkElementFactory(typeof(ContentPresenter));
+    content.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Center);
+    content.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+    chrome.AppendChild(content);
+    var template=new ControlTemplate(typeof(Button)){VisualTree=chrome};
+    var hover=new Trigger{Property=UIElement.IsMouseOverProperty,Value=true};
+    hover.Setters.Add(new Setter(UIElement.OpacityProperty,0.82));template.Triggers.Add(hover);
+    var focus=new Trigger{Property=UIElement.IsKeyboardFocusedProperty,Value=true};
+    focus.Setters.Add(new Setter(Control.BorderBrushProperty,Accent));template.Triggers.Add(focus);
+    var disabled=new Trigger{Property=UIElement.IsEnabledProperty,Value=false};
+    disabled.Setters.Add(new Setter(UIElement.OpacityProperty,0.5));template.Triggers.Add(disabled);
+    button.Template=template;
+    return button;
+ }
+ internal static void SelectNavigation(Button button,bool selected,bool tab,bool ru)
+ {
+    button.Foreground=selected?Foreground:Secondary;
+    button.FontWeight=selected?FontWeights.SemiBold:FontWeights.Normal;
+    button.Background=selected&&!tab?SurfaceHover:System.Windows.Media.Brushes.Transparent;
+    button.BorderBrush=selected?Accent:System.Windows.Media.Brushes.Transparent;
+    System.Windows.Automation.AutomationProperties.SetItemStatus(button,selected?(ru?"Выбрано":"Selected"):"");
+ }
  internal static Button Button(string caption,bool primary=false) { var button=new Button { Content=caption, Margin=new Thickness(0,0,8,8) }; if(primary) { button.Background=Accent; button.Foreground=Background; button.BorderBrush=Accent; } return button; }
  internal static TextBlock Label(string caption,double size,bool muted=false) { return new TextBlock { Text=caption,FontSize=size,TextWrapping=TextWrapping.Wrap,Foreground=muted?Secondary:Foreground }; }
  internal static TextBox Report() { return new TextBox { IsReadOnly=true,FontFamily=new FontFamily("Consolas"),FontSize=12.5,Padding=new Thickness(12),TextWrapping=TextWrapping.NoWrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto }; }

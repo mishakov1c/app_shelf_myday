@@ -14,15 +14,15 @@ using AppShelf;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("MyDayPlugin")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyFileVersion("0.2.1.0")]
 
 namespace AppShelf.MyDay
 {
     internal static class MyDayPlugin
     {
         private const string Id = "appshelf.myday";
-        private const string Version = "0.2.0";
+        private const string Version = "0.2.1";
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
         private static readonly HistoryState history = new HistoryState();
@@ -203,11 +203,21 @@ namespace AppShelf.MyDay
                 WindowStartupLocation=WindowStartupLocation.CenterScreen};
             PluginTheme.Prepare(window);
             DockPanel outer=new DockPanel {Margin=new Thickness(22,20,22,16)};window.Content=outer;
-            StackPanel navigation=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,12)};
-            Button todayButton=ActionButton(T("Сегодня","Today"),T("Сегодня","Today"));
-            Button statisticsButton=ActionButton(T("Статистика","Statistics"),T("Статистика","Statistics"));
-            todayButton.Margin=new Thickness(0,0,8,0);navigation.Children.Add(todayButton);navigation.Children.Add(statisticsButton);
-            DockPanel.SetDock(navigation,Dock.Top);outer.Children.Add(navigation);
+            StackPanel navigation=new StackPanel {Orientation=Orientation.Horizontal};
+            Button todayButton=PluginTheme.NavigationButton(T("Сегодня","Today"),true);
+            Button statisticsButton=PluginTheme.NavigationButton(T("Статистика","Statistics"),true);
+            AutomationProperties.SetName(todayButton,T("Сегодня","Today"));
+            AutomationProperties.SetName(statisticsButton,T("Статистика","Statistics"));
+            AutomationProperties.SetAutomationId(todayButton,"tab-today");
+            AutomationProperties.SetAutomationId(statisticsButton,"tab-statistics");
+            Action updateTabs=delegate {
+                PluginTheme.SelectNavigation(todayButton,!showingHistory,true,ru);
+                PluginTheme.SelectNavigation(statisticsButton,showingHistory,true,ru);
+            };
+            navigation.Children.Add(todayButton);navigation.Children.Add(statisticsButton);
+            Border tabs=new Border {Child=navigation,BorderBrush=PluginTheme.BorderColor,
+                BorderThickness=new Thickness(0,0,0,1),Margin=new Thickness(0,0,0,12)};
+            DockPanel.SetDock(tabs,Dock.Top);outer.Children.Add(tabs);
             Grid views=new Grid();outer.Children.Add(views);
             DockPanel layout=new DockPanel();views.Children.Add(layout);
             historyLayout=new StackPanel {Visibility=Visibility.Collapsed};
@@ -216,10 +226,10 @@ namespace AppShelf.MyDay
                 VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
                 Visibility=Visibility.Collapsed};
             historyLayout.Visibility=Visibility.Visible;
-            views.Children.Add(historyScroll);showingHistory=false;
-            todayButton.Click+=delegate {showingHistory=false;layout.Visibility=Visibility.Visible;historyScroll.Visibility=Visibility.Collapsed;};
+            views.Children.Add(historyScroll);showingHistory=false;updateTabs();
+            todayButton.Click+=delegate {showingHistory=false;layout.Visibility=Visibility.Visible;historyScroll.Visibility=Visibility.Collapsed;updateTabs();};
             statisticsButton.Click+=delegate {
-                showingHistory=true;layout.Visibility=Visibility.Collapsed;historyScroll.Visibility=Visibility.Visible;
+                showingHistory=true;layout.Visibility=Visibility.Collapsed;historyScroll.Visibility=Visibility.Visible;updateTabs();
                 RequestStatistics();
             };
             DockPanel header=new DockPanel {Margin=new Thickness(0,0,0,18)};
@@ -253,28 +263,54 @@ namespace AppShelf.MyDay
             Refresh();window.Show();
         }
 
+        private static Button PeriodAction(string geometry,string name)
+        {
+            Button button=PluginTheme.NavigationButton("",false);
+            button.Background=PluginTheme.Surface;button.BorderBrush=PluginTheme.BorderColor;
+            button.Width=32;button.Height=30;button.ToolTip=name;
+            var icon=new System.Windows.Shapes.Path {Data=Geometry.Parse(geometry),Width=16,Height=16,
+                Stretch=Stretch.Uniform,StrokeThickness=1.6,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
+            icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new System.Windows.Data.Binding("Foreground"){Source=button});
+            button.Content=icon;AutomationProperties.SetName(button,name);return button;
+        }
+
         private static void BuildStatistics(StackPanel panel)
         {
-            WrapPanel modes=new WrapPanel {Margin=new Thickness(0,0,0,8)};
-            weekButton=ActionButton(T("Неделя","Week"),T("Неделя","Week"));
-            monthButton=ActionButton(T("Месяц","Month"),T("Месяц","Month"));
-            quarterButton=ActionButton(T("3 месяца","3 months"),T("3 месяца","3 months"));
-            yearButton=ActionButton(T("Год","Year"),T("Год","Year"));
+            Grid modes=new Grid();
+            weekButton=PluginTheme.NavigationButton(T("Неделя","Week"),false);
+            monthButton=PluginTheme.NavigationButton(T("Месяц","Month"),false);
+            quarterButton=PluginTheme.NavigationButton(T("3 месяца","3 months"),false);
+            yearButton=PluginTheme.NavigationButton(T("Год","Year"),false);
             Button[] buttons={weekButton,monthButton,quarterButton,yearButton};
             for(int i=0;i<buttons.Length;i++){
-                int mode=i;Button b=buttons[i];b.Margin=new Thickness(0,0,6,4);
+                int mode=i;Button b=buttons[i];
+                AutomationProperties.SetName(b,(string)b.Content);
+                AutomationProperties.SetAutomationId(b,"period-"+i);
+                modes.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(i==2?1.3:1,GridUnitType.Star)});
                 b.Click+=delegate {if(!HistoryBusy){period.Select(mode,DateTime.Today);RequestStatistics();}};
-                modes.Children.Add(b);
+                modes.Children.Add(b);Grid.SetColumn(b,i);
             }
-            panel.Children.Add(modes);
-            WrapPanel navigation=new WrapPanel {Margin=new Thickness(0,0,0,8)};
-            previousPeriod=ActionButton("‹",T("Предыдущий период","Previous period"));
-            nextPeriod=ActionButton("›",T("Следующий период","Next period"));
-            refreshPeriod=ActionButton(T("Обновить","Refresh"),T("Обновить статистику","Refresh statistics"));
-            periodLabel=Label("",13);periodLabel.VerticalAlignment=VerticalAlignment.Center;
-            foreach(Button b in new[]{previousPeriod,nextPeriod,refreshPeriod})b.Margin=new Thickness(0,0,6,4);
-            periodLabel.Margin=new Thickness(4,0,10,4);
-            navigation.Children.Add(previousPeriod);navigation.Children.Add(periodLabel);navigation.Children.Add(nextPeriod);navigation.Children.Add(refreshPeriod);
+            Grid modeHost=new Grid {Margin=new Thickness(0,0,0,10)};
+            modeHost.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MaxWidth=320});
+            modeHost.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MaxWidth=0});
+            // Align to the left and shrink to the viewport, not the sum of fixed button widths.
+            modeHost.ColumnDefinitions[1].Width=new GridLength(0);
+            modeHost.Children.Add(new Border {Child=modes,Background=PluginTheme.Surface,BorderBrush=PluginTheme.BorderColor,
+                BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(2)});
+            panel.Children.Add(modeHost);
+            Grid navigation=new Grid {Margin=new Thickness(0,0,0,10),MaxWidth=420,HorizontalAlignment=HorizontalAlignment.Left};
+            previousPeriod=PeriodAction("M10,3 L5,8 L10,13",T("Предыдущий период","Previous period"));
+            nextPeriod=PeriodAction("M6,3 L11,8 L6,13",T("Следующий период","Next period"));
+            refreshPeriod=PeriodAction("M13,6 A5,5 0 0 0 4,4 L2,6 M2,2 L2,6 L6,6 M3,10 A5,5 0 0 0 12,12 L14,10 M10,10 L14,10 L14,14",T("Обновить статистику","Refresh statistics"));
+            periodLabel=Label("",13);periodLabel.VerticalAlignment=VerticalAlignment.Center;periodLabel.TextAlignment=TextAlignment.Center;
+            periodLabel.Margin=new Thickness(6,0,6,0);
+            AutomationProperties.SetAutomationId(periodLabel,"period-range");
+            AutomationProperties.SetAutomationId(refreshPeriod,"period-refresh");
+            foreach(double width in new[]{32.0,0.0,32.0,13.0,32.0})
+                navigation.ColumnDefinitions.Add(new ColumnDefinition {Width=width==0?new GridLength(1,GridUnitType.Star):new GridLength(width)});
+            Border separator=new Border {Width=1,Height=20,Background=PluginTheme.BorderColor,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+            UIElement[] controls={previousPeriod,periodLabel,nextPeriod,separator,refreshPeriod};
+            for(int i=0;i<controls.Length;i++){navigation.Children.Add(controls[i]);Grid.SetColumn(controls[i],i);}
             previousPeriod.Click+=delegate {if(!HistoryBusy){period.Move(-1,DateTime.Today);RequestStatistics();}};
             nextPeriod.Click+=delegate {if(!HistoryBusy){period.Move(1,DateTime.Today);RequestStatistics();}};
             refreshPeriod.Click+=delegate {RequestStatistics();};
@@ -339,8 +375,7 @@ namespace AppShelf.MyDay
             Button[] modes={weekButton,monthButton,quarterButton,yearButton};
             for(int i=0;i<modes.Length;i++){
                 modes[i].IsEnabled=ready;
-                modes[i].Background=period.Mode==i?PluginTheme.SurfaceHover:PluginTheme.SurfaceRaised;
-                modes[i].BorderBrush=period.Mode==i?PluginTheme.Accent:PluginTheme.BorderColor;
+                PluginTheme.SelectNavigation(modes[i],period.Mode==i,false,ru);
             }
             previousPeriod.IsEnabled=ready&&period.CanMovePrevious;
             refreshPeriod.IsEnabled=ready;

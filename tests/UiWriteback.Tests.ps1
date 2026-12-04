@@ -75,17 +75,35 @@ $scenario=@'
                 };
                 Console.WriteLine("TRACE MyDay UI: initial sync and open MyDay"); Console.Out.Flush();
                 sync();
-                Wait(runtime.InvokeAsync(id,"0.2.0","open"));
+                Wait(runtime.InvokeAsync(id,"0.2.1","open"));
                 System.Windows.Automation.AutomationElement desktop=System.Windows.Automation.AutomationElement.RootElement;
                 System.Windows.Automation.AutomationElement form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing");
                 Assert(historyQueries==0,"History queried without user opening statistics");
                 Console.WriteLine("TRACE MyDay UI: overview"); Console.Out.Flush();
+                Assert(ById(form,"tab-today").Current.ItemStatus=="Selected","Today tab selection missing");
                 Click(form,"Statistics");sync();
+                Assert(ById(form,"tab-statistics").Current.ItemStatus=="Selected"&&ById(form,"tab-today").Current.ItemStatus!="Selected",
+                    "Statistics tab selection missing");
+                Assert(ById(form,"period-0").Current.ItemStatus=="Selected","Week segment selection missing");
+                Assert(ById(form,"period-refresh").Current.Name=="Refresh statistics","Refresh icon accessibility name missing");
                 Assert(historyQueries==1,"Historical request did not reach active SQLite host");
                 Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"Completed: 2; Skipped: 1",System.Windows.Automation.TreeScope.Descendants)!=null,
                     "Actual SQLite history result not displayed");
                 Click(form,"Month");sync();
+                Assert(ById(form,"period-1").Current.ItemStatus=="Selected"&&ById(form,"period-0").Current.ItemStatus!="Selected",
+                    "Month segment selection missing");
+                var narrow=(System.Windows.Automation.TransformPattern)form.GetCurrentPattern(System.Windows.Automation.TransformPattern.Pattern);
+                narrow.Resize(380,620);System.Threading.Thread.Sleep(300);
+                var firstSegment=ById(form,"period-0").Current.BoundingRectangle;
+                var lastSegment=ById(form,"period-3").Current.BoundingRectangle;
+                var rangeBounds=ById(form,"period-range").Current.BoundingRectangle;
+                var refreshBounds=ById(form,"period-refresh").Current.BoundingRectangle;
+                Assert(!firstSegment.IsEmpty&&!lastSegment.IsEmpty&&Math.Abs(firstSegment.Top-lastSegment.Top)<3&&
+                    lastSegment.Right<=form.Current.BoundingRectangle.Right,"Period segments clipped or wrapped at minimum width");
+                Assert(!rangeBounds.IsEmpty&&!refreshBounds.IsEmpty&&refreshBounds.Right<=form.Current.BoundingRectangle.Right&&
+                    rangeBounds.Right<=refreshBounds.Left,"Period navigation clipped or overlapping");
+                narrow.Resize(560,620);System.Threading.Thread.Sleep(300);
                 Assert(historyQueries==2,"Month statistics did not request data");
                 Assert(Find(form,System.Windows.Automation.AutomationElement.NameProperty,"By day",System.Windows.Automation.TreeScope.Descendants)!=null,
                     "Daily chart missing");
@@ -254,7 +272,7 @@ $scenario=@'
                 Wait(runtime.StartBackgroundsAsync());
                 sync();
                 int beforeReopen=historyQueries;
-                Wait(runtime.InvokeAsync(id,"0.2.0","open"));
+                Wait(runtime.InvokeAsync(id,"0.2.1","open"));
                 form=Find(desktop,System.Windows.Automation.AutomationElement.NameProperty,"My Day",System.Windows.Automation.TreeScope.Children);
                 Assert(form!=null,"MyDay window missing after restart");
                 Assert(Math.Abs(form.Current.BoundingRectangle.Width-700)<60&&Math.Abs(form.Current.BoundingRectangle.Height-650)<60,
@@ -381,5 +399,5 @@ $fixture=$fixture.Replace($marker,$scenario+$marker)
 $fixture=$fixture.Replace("'WPF\PresentationCore.dll','WPF\PresentationFramework.dll'","'WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationClient.dll','WPF\UIAutomationTypes.dll'")
 $fixture=$fixture.Replace(".GetMethod('Run').Invoke(", ".GetMethod('MyDayWriteback').Invoke(")
 $env:MYDAY_TEST_HOST=[IO.Path]::GetFullPath($HostSourceDirectory)
-$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.2.0.asplugin'
+$env:MYDAY_TEST_PACKAGE=Join-Path $root 'dist\MyDayPlugin-0.2.1.asplugin'
 try { & ([scriptblock]::Create($fixture)) } finally { Remove-Item Env:MYDAY_TEST_HOST,Env:MYDAY_TEST_PACKAGE -ErrorAction SilentlyContinue }

@@ -268,7 +268,7 @@ $scenario=@'
                 Assert(((System.Windows.Automation.TogglePattern)enableAuto.GetCurrentPattern(System.Windows.Automation.TogglePattern.Pattern)).Current.ToggleState==System.Windows.Automation.ToggleState.Off,
                     "Auto opening must be disabled by default");
                 Toggle(settingsForm,"AutoOpenEnabled");
-                SetValue(settingsForm,"ReminderHours","08");SetValue(settingsForm,"ReminderMinutes","15");
+                SetValue(settingsForm,"TaskHours","08");SetValue(settingsForm,"TaskMinutes","15");
                 Click(settingsForm,"Save");
                 string autoFile=Path.Combine(store.GetDataDirectory(id),"myday-ui.json");
                 Assert(File.Exists(autoFile)&&File.ReadAllText(autoFile).Contains("\u0022AutoOpenMinute\u0022:495"),"Auto opening settings not persisted");

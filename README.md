@@ -29,3 +29,9 @@ Requires AppShelf **2.30.0-beta.1 or newer** with the `reminders.history` capabi
 Для 0.2.0 Preview необходимо ядро **AppShelf 2.30.0-beta.1 или новее** (рекомендуется 2.30.0-beta.2), включённая проверка предварительных версий и разрешение чтения истории напоминаний. Стабильный выпуск MyDay остаётся 0.1.5.
 
 Статистика за неделю, месяц, три месяца и год; годовой календарь активности, детализация дня, регулярные дела, сохранение выбранного периода, раскрытия разделов и размеров окна. История хранится только в ядре. Автоматическая регрессия пройдена; ручная визуальная приёмка ещё требуется.
+
+## 0.2.1 Preview
+
+Redesigned Today/Statistics tabs, compact segmented period selector and icon-based date navigation and refresh. Existing reminder and statistics logic is unchanged. The new toolbar has automated selection and minimum-width regression coverage. Visual acceptance on a real desktop is pending.
+
+Обновлены вкладки «Сегодня / Статистика», переключатель периодов и компактная панель навигации с иконкой обновления. Логика напоминаний и статистики не изменена. Требования к ядру прежние.

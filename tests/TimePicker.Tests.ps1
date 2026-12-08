@@ -1,10 +1,10 @@
-﻿$ErrorActionPreference='Stop'
+$ErrorActionPreference='Stop'
 if([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA'){throw 'Use Windows PowerShell 5.1 -STA'}
 $root=Split-Path $PSScriptRoot -Parent
 $stage=Join-Path ([IO.Path]::GetTempPath()) ('MyDay-Time-'+[Guid]::NewGuid().ToString('N'))
 Add-Type -AssemblyName System.IO.Compression.FileSystem,WindowsBase,PresentationCore,PresentationFramework
 try {
-    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'dist\MyDayPlugin-0.2.3.asplugin'),$stage)
+    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'dist\MyDayPlugin-0.2.4.asplugin'),$stage)
     $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $stage 'bin\MyDayPlugin.exe')))
     $type=$assembly.GetType('AppShelf.MyDay.MyDayTimePicker',$true)
     $source=@'

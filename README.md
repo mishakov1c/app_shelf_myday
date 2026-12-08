@@ -44,6 +44,14 @@ Optional daily automatic opening in plugin settings: disabled by default, local 
 Опциональное автооткрытие «Моего дня» в настройках плагина. По умолчанию отключено; локальное время, опциональное открытие после пропуска, не более одного раза в сутки. Ручное открытие отменяет автоматическое. Требуется запущенное ядро и актуальный снимок дня. Ручная приёмка ещё не выполнена.
 
 
+## 0.2.4 Preview
+
+Hardening for real-laptop wake scenarios: `ping` is answered on the protocol thread and no longer waits for the WPF dispatcher while the automatic window is opening or the UI is busy. Business commands keep their existing dispatcher ordering; reminder delivery and the automatic-opening policy are unchanged. Intended for AppShelf 2.33.2-beta.1 or newer, which also detects actual wake independently of a timely `PowerModeChanged(Resume)`.
+
+### Требуется
+
+AppShelf **2.33.2-beta.1 или новее**. Обновление рекомендуется через центр обновлений AppShelf; резервная копия профиля — перед установкой.
+
 ## 0.2.3 Stable candidate
 
 Includes statistics, redesigned navigation and optional daily automatic opening from 0.2.2 Preview. Intended for AppShelf 2.30.0 stable; widgets are deferred. Stable publication requires separate approval.

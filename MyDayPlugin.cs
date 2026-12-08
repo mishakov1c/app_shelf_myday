@@ -14,15 +14,15 @@ using AppShelf;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("MyDayPlugin")]
-[assembly: AssemblyVersion("0.2.3.0")]
-[assembly: AssemblyFileVersion("0.2.3.0")]
+[assembly: AssemblyVersion("0.2.4.0")]
+[assembly: AssemblyFileVersion("0.2.4.0")]
 
 namespace AppShelf.MyDay
 {
     internal static class MyDayPlugin
     {
         private const string Id = "appshelf.myday";
-        private const string Version = "0.2.3";
+        private const string Version = "0.2.4";
         private static Dispatcher dispatcher;
         private static readonly DayState state = new DayState();
         private static readonly HistoryState history = new HistoryState();
@@ -93,8 +93,15 @@ namespace AppShelf.MyDay
                             (ready && request.Method=="hello")) throw new InvalidDataException("Invalid request.");
                         previous=request.Id;
                         PluginResponse reply=new PluginResponse {ApiVersion=1,Id=request.Id,Ok=true};
-                        try {dispatcher.Invoke(new Action(delegate {Handle(request,reply);}));}
-                        catch(Exception) {reply=new PluginResponse {ApiVersion=1,Id=request.Id,Ok=false,Error="MyDay operation rejected."};}
+                        // Availability and UI readiness are separate: ping proves that
+                        // the process and protocol thread are alive even while the WPF
+                        // dispatcher is building or activating a window. Business
+                        // commands keep their strict dispatcher ordering.
+                        if(!ProtocolThreadReply(request,reply))
+                        {
+                            try {dispatcher.Invoke(new Action(delegate {Handle(request,reply);}));}
+                            catch(Exception) {reply=new PluginResponse {ApiVersion=1,Id=request.Id,Ok=false,Error="MyDay operation rejected."};}
+                        }
                         PluginFrame.Write(output,reply);
                         if(request.Method=="hello") {if(!reply.Ok)break;ready=true;}
                         if(request.Method=="shutdown")break;
@@ -104,6 +111,13 @@ namespace AppShelf.MyDay
             catch(EndOfStreamException) {}
             catch(Exception ex) {exitCode=1;try {Console.Error.WriteLine("MyDay IPC terminated: "+ex.GetType().Name);}catch(IOException){}}
             finally {try {dispatcher.BeginInvoke(new Action(delegate {Application.Current.Shutdown();}));}catch(InvalidOperationException){}}
+        }
+
+        private static bool ProtocolThreadReply(PluginRequest request,PluginResponse reply)
+        {
+            if(request.Method!="ping")return false;
+            // Ping carries no state and must never wait for the UI dispatcher.
+            return true;
         }
 
         private static void Handle(PluginRequest request,PluginResponse reply)

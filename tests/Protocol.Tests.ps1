@@ -6,7 +6,7 @@ $p=$null
 $originalEncoding=[Console]::InputEncoding
 [Console]::InputEncoding=New-Object System.Text.UTF8Encoding($false)
 try {
-    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'dist\MyDayPlugin-0.2.3.asplugin'),$stage)
+    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'dist\MyDayPlugin-0.2.4.asplugin'),$stage)
     $manifest=Get-Content (Join-Path $stage 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if($manifest.id -ne 'appshelf.myday' -or $manifest.apiVersion -ne 1 -or $manifest.capabilities -notcontains 'reminders.read' -or $manifest.capabilities -notcontains 'reminders.write' -or $manifest.capabilities -notcontains 'reminders.history'){throw 'Manifest mismatch'}
     $p=New-Object System.Diagnostics.Process
@@ -46,7 +46,7 @@ try {
         Assert ($reply.id -eq $script:requestId -and $reply.apiVersion -eq 1) 'Response correlation failed'
         return $reply
     }
-    $hello=Exchange 'hello' @{pluginId='appshelf.myday';pluginVersion='0.2.3';locale='en-US';dataDirectory=$stage}
+    $hello=Exchange 'hello' @{pluginId='appshelf.myday';pluginVersion='0.2.4';locale='en-US';dataDirectory=$stage}
     Assert ($hello.ok -and $hello.commands[0].label -eq 'My Day') 'English handshake'
     Assert ($manifest.capabilities -contains 'settings') 'Settings capability missing'
     Assert ((Exchange 'startBackground' @{}).ok) 'Background'

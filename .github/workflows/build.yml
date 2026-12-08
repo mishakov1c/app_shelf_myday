@@ -33,12 +33,15 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: mishakov1c/app_shelf
-          ref: 1688473b169310258990907c2677b096ddd87254
+          ref: 2a0d197954fc522bc131a9cb68a1e08e158800ab
           path: .host-compat
           persist-credentials: false
       - name: Test actual host runtime
         shell: powershell
         run: ./tests/HostIntegration.Tests.ps1 -HostSourceDirectory "$env:GITHUB_WORKSPACE/.host-compat"
+      - name: Test ping with a blocked UI dispatcher
+        shell: powershell
+        run: ./tests/PingResilience.Tests.ps1 -HostSourceDirectory "$env:GITHUB_WORKSPACE/.host-compat"
       - name: Test WPF writeback to host store
         timeout-minutes: 8
         shell: powershell

@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 if([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA'){throw 'Use Windows PowerShell 5.1 -STA'}
 $root=Split-Path $PSScriptRoot -Parent
 $stage=Join-Path ([IO.Path]::GetTempPath()) ('MyDay-Time-'+[Guid]::NewGuid().ToString('N'))

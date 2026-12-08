@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$HostSourceDirectory)
+﻿param([Parameter(Mandatory=$true)][string]$HostSourceDirectory)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $temp=Join-Path ([IO.Path]::GetTempPath()) ('MyDayHost-'+[Guid]::NewGuid().ToString('N'))

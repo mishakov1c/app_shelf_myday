@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$HostSourceDirectory)
+﻿param([Parameter(Mandatory=$true)][string]$HostSourceDirectory)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $fixture=[IO.File]::ReadAllText((Join-Path $HostSourceDirectory 'tests/DueReminders.Tests.ps1'))

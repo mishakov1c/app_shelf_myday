@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $stage=Join-Path ([IO.Path]::GetTempPath()) ('MyDayTest-'+[Guid]::NewGuid().ToString('N'))
